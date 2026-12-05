@@ -1,0 +1,5 @@
+# LF en el repo y en el checkout, coherente con `newline_style = "Unix"` de rustfmt.
+* text=auto eol=lf
+
+*.ico binary
+*.png binary

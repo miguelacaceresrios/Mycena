@@ -1,5 +1,7 @@
 # Mycena
 
+[![CI](https://github.com/miguelacaceresrios/Mycena/actions/workflows/ci.yml/badge.svg)](https://github.com/miguelacaceresrios/Mycena/actions/workflows/ci.yml)
+
 **Traductor de chat para Windows, ligero y offline.**
 Escribe en tu idioma, envía en el de ellos. Lee lo que te escriben sin salir del chat.
 
@@ -19,13 +21,18 @@ micelio por la que se comunican los bosques. Algunas especies brillan en la oscu
 ## Cómo se usa
 
 | Atajo | Acción |
-|---|---|
-| `Ctrl` `Alt` `T` | **Escribir**: traduce lo que escribiste en el chat y lo reemplaza. Tú decides cuándo enviarlo. |
-| `Ctrl` `Alt` `R` | **Leer**: traduce el texto seleccionado y lo muestra en una ventanita flotante. |
-| `Ctrl` `Alt` `L` | Cambia el idioma destino. |
-| `Ctrl` `Alt` `Z` | Deshace la última traducción y devuelve tu texto original. |
+| --- | --- |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd> | **Escribir**: traduce lo que escribiste en el chat y lo reemplaza. No envía nada: tú decides cuándo pulsar <kbd>Enter</kbd>. |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> | **Leer**: traduce el texto seleccionado y lo muestra en una ventanita flotante, sin quitarle el foco al chat. |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>L</kbd> | Cambia el idioma destino. El actual se ve al pasar el mouse por el ícono de la bandeja. |
+| <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Z</kbd> | Deshace la última traducción y devuelve tu texto original. |
 
-Los atajos se pueden cambiar en la configuración.
+En la ventanita de **Leer**, un clic alterna entre la traducción y el original;
+<kbd>Esc</kbd> o un clic afuera la cierran.
+
+Los atajos se pueden cambiar en `config.toml`. Windows trata <kbd>AltGr</kbd> como
+<kbd>Ctrl</kbd> + <kbd>Alt</kbd>: si tu teclado usa <kbd>AltGr</kbd> + alguna de esas
+letras para escribir un carácter (por ejemplo `ż` en el teclado polaco), cambia ese atajo.
 
 ## Características
 
@@ -79,7 +86,7 @@ flowchart LR
 ## Rendimiento
 
 | Métrica | Valor |
-|---|---|
+| --- | --- |
 | Tamaño de `mycena.exe` | por medir |
 | RAM en reposo | por medir |
 | RAM traduciendo | por medir |
@@ -87,23 +94,62 @@ flowchart LR
 
 ## Instalación
 
-Próximamente en [Releases](../../releases): un `.exe` portable, sin instalador.
+> Aún no hay una versión publicada. Cuando la haya, estará en
+> [Releases](https://github.com/miguelacaceresrios/Mycena/releases/latest).
+
+Mycena es portable: sin instalador, sin permisos de administrador y sin nada extra
+que instalar. Solo necesitas Windows 10 u 11 de 64 bits.
+
+1. Descarga `Mycena-<versión>-windows-x64.zip` desde la
+   [última versión](https://github.com/miguelacaceresrios/Mycena/releases/latest).
+2. Descomprímelo en una carpeta tuya, por ejemplo `%LOCALAPPDATA%\Programs\Mycena`.
+3. Abre `mycena.exe`. Su ícono aparece en la bandeja del sistema, junto al reloj.
+4. Clic derecho en el ícono → **Paquetes de idiomas** y descarga los que vayas a usar.
+5. Opcional: clic derecho → **Iniciar con Windows**.
+
+Listo: escribe un mensaje en español en cualquier chat y pulsa
+<kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>T</kbd>.
+
+### Aviso "Windows protegió su PC"
+
+Los binarios aún no están firmados con un certificado de código, así que SmartScreen
+puede mostrar ese aviso la primera vez. Pulsa **Más información → Ejecutar de todas
+formas**. Si prefieres verificar el archivo antes, compara su hash con el de
+`SHA256SUMS.txt`, publicado junto a cada versión:
+
+```powershell
+Get-FileHash .\Mycena-<versión>-windows-x64.zip
+```
+
+### Actualizar y desinstalar
+
+- **Actualizar**: cierra Mycena desde la bandeja (**Salir**) y reemplaza los `.exe`
+  por los de la nueva versión. Tu configuración y tus paquetes de idiomas se conservan.
+- **Desinstalar**: desactiva **Iniciar con Windows** si lo activaste, sal de Mycena y
+  borra su carpeta. Para no dejar rastro, borra también `%APPDATA%\Mycena` y
+  `%LOCALAPPDATA%\Mycena`.
 
 ### Compilar desde el código
 
-Requisitos: Windows 10/11 y Rust estable (toolchain MSVC).
+Requisitos:
+
+- [Rust](https://rustup.rs) estable con el toolchain MSVC (el que `rustup` instala
+  por defecto en Windows).
+- [Build Tools de Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+  con la carga **Desarrollo para el escritorio con C++**, que aporta el enlazador.
 
 ```powershell
-git clone <url-del-repo>
-cd mycena
+git clone https://github.com/miguelacaceresrios/Mycena.git
+cd Mycena
 cargo build --release
 ```
 
-Los binarios quedan en `target\release\`.
+Los binarios quedan en `target\release\`. Durante el desarrollo, `cargo run -p mycena`
+abre la app con una consola donde se ven los logs.
 
 ## Configuración
 
-La configuración vive en `%APPDATA%\Mycena\`:
+La configuración vive en `%APPDATA%\Mycena\` y se abre desde el menú de la bandeja:
 
 - `config.toml`: atajos, idiomas, motor, perfiles por app.
 - `frases.toml`: tu diccionario personal.

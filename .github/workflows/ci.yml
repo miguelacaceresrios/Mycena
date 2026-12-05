@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Formato
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: Build release
+        run: cargo build --workspace --release --locked
+
+      - name: Presupuesto de tamaño (mycena.exe < 2 MB)
+        run: |
+          $summary = @('| Binario | Tamaño |', '|---|---|')
+          foreach ($bin in 'mycena', 'mycena-engine') {
+            $kib = [math]::Round((Get-Item "target/release/$bin.exe").Length / 1KB, 1)
+            $summary += "| $bin.exe | $kib KiB |"
+          }
+          $summary | Add-Content $env:GITHUB_STEP_SUMMARY
+          $size = (Get-Item target/release/mycena.exe).Length
+          if ($size -ge 2MB) {
+            Write-Error "mycena.exe pesa $([math]::Round($size / 1KB, 1)) KiB (límite: 2048 KiB)"
+            exit 1
+          }

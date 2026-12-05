@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = ["crates/mycena-core", "crates/mycena", "crates/mycena-engine"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/miguelacaceresrios/Mycena"
+publish = false
+
+[workspace.dependencies]
+mycena-core = { path = "crates/mycena-core" }
+log = { version = "0.4", features = ["release_max_level_info"] }
+windows-sys = "0.61"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+# Obliga a que cada bloque `unsafe` lleve su comentario `// SAFETY:`.
+undocumented_unsafe_blocks = "warn"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

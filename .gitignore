@@ -1,0 +1,27 @@
+# Build de Cargo
+/target/
+
+# Binarios y artefactos de enlace (nunca se versionan; se publican en Releases)
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.ilk
+/dist/
+
+# Modelos de traducción: se descargan en runtime a %LOCALAPPDATA%\Mycena\models\
+/models/
+*.bin
+*.spm
+*.onnx
+*.gz
+*.zst
+*.tar
+
+# Editores y SO
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+Desktop.ini
