@@ -1,3 +1,5 @@
 {
-  "MD033": { "allowed_elements": ["kbd"] }
+  "MD013": { "line_length": 90, "tables": false },
+  "MD033": { "allowed_elements": ["kbd"] },
+  "MD041": false
 }

@@ -1,0 +1,117 @@
+# Desarrollo de Mycena
+
+Guía para compilar Mycena y entender cómo está hecha. Si solo quieres usarla,
+el [README](README.md) es todo lo que necesitas.
+
+## Compilar desde el código
+
+Requisitos:
+
+- [Rust](https://rustup.rs) estable con el toolchain MSVC (el que `rustup` instala
+  por defecto en Windows).
+- [Build Tools de Visual Studio](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+  con la carga **Desarrollo para el escritorio con C++**, que aporta el enlazador.
+- [CMake](https://cmake.org) (`winget install Kitware.CMake`), para compilar el
+  motor de traducción offline.
+
+```powershell
+git clone https://github.com/miguelacaceresrios/Mycena.git
+cd Mycena
+cargo build --release
+```
+
+Los binarios quedan en `target\release\`. Durante el desarrollo, `cargo run -p mycena`
+abre la app con una consola donde se ven los logs.
+
+Antes de abrir un PR, verifica lo mismo que el CI:
+
+```powershell
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+## Cómo funciona
+
+```mermaid
+flowchart LR
+    A[Atajo] --> B[mycena.exe]
+    B --> C[Enmascarar menciones, emojis, links]
+    C --> D[Tu diccionario]
+    D --> E{¿Paquete instalado?}
+    E -->|Sí| F[mycena-engine.exe]
+    E -->|Vía inglés| F
+    E -->|No| G[Descargar / Navegador / Nube opcional]
+    F --> H[Restaurar y pegar u overlay]
+```
+
+El workspace tiene tres crates:
+
+- `mycena-core`: lógica pura y testeable (sin Win32, sin `unsafe`): trait
+  `Translator` y protocolo IPC.
+- `mycena` → `mycena.exe`: bandeja, atajos, portapapeles y overlay. Siempre activa
+  y mínima.
+- `mycena-engine` → `mycena-engine.exe`: el motor de traducción offline. Se abre
+  al traducir, atiende por named pipe y se cierra solo cuando dejas de usarlo.
+
+Los atajos usan `RegisterHotKey`: no hay hooks de teclado. Las API keys opcionales
+de la nube se guardan cifradas con DPAPI.
+
+## Reglas del proyecto
+
+- `mycena.exe` < 2 MB, < 10 MB de RAM en reposo y 0 % de CPU en reposo.
+- Nada de async/tokio ni frameworks de UI: Win32 directo con `windows-sys`.
+- Cada dependencia nueva se justifica (qué aporta y cuánto pesa).
+- Cada bloque `unsafe` lleva un comentario `// SAFETY:` explicando por qué es correcto.
+- Los modelos se descargan en runtime a `%LOCALAPPDATA%\Mycena\models\`; nunca
+  se versionan.
+
+## Archivos de la app
+
+- Configuración: `%APPDATA%\Mycena\` (`config.toml`, `frases.toml`).
+- Datos: `%LOCALAPPDATA%\Mycena\` (log `mycena.log` y paquetes de idiomas en `models\`).
+
+## Assets
+
+- Ícono: `assets/icon/make-ico.ps1` regenera `mycena.ico` desde `mycena.png`.
+- Banner del README: `assets/banner/make-banner.ps1` regenera `banner.png`.
+
+## Verificar una descarga
+
+Cada versión publica `SHA256SUMS.txt`. Para comparar:
+
+```powershell
+Get-FileHash .\Mycena-<versión>-windows-x64.zip
+```
+
+## Rendimiento
+
+| Métrica | Valor |
+| --- | --- |
+| Tamaño de `mycena.exe` | por medir |
+| RAM en reposo | por medir |
+| RAM traduciendo | por medir |
+| Latencia por frase | por medir |
+
+## Roadmap
+
+- [x] Bandeja y atajos globales
+- [x] Modo escribir y modo leer (con traductor de prueba)
+- [ ] Motor offline y paquetes de idiomas
+- [ ] Overlay nativo
+- [ ] Enmascarado para Discord y diccionario propio
+- [ ] Detección de idioma, pivote por inglés y respaldos
+- [ ] Responder en el idioma del último mensaje
+- [ ] Perfiles por app, deshacer e historial
+- [ ] Motores en la nube opcionales (DeepL, Claude)
+- [ ] Inicio con Windows, DPI y tema claro/oscuro
+- [ ] Releases automáticos con checksums
+
+## Créditos
+
+Los modelos de traducción usados por Mycena y sus licencias se listarán aquí
+y en la pantalla "Acerca de" de la app.
+
+## Licencia
+
+MIT OR Apache-2.0
