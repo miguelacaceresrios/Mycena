@@ -104,8 +104,8 @@ de la nube se guardan cifradas con DPAPI.
 
 ## Assets
 
-- Ícono: `assets/icon/make-ico.ps1` regenera `mycena.ico` desde `mycena.png`.
-- Banner del README: `assets/banner/make-banner.ps1` regenera `banner.png`.
+- Ícono: `assets/icon/draw-icon.ps1` dibuja `mycena.png` y `make-ico.ps1` genera `mycena.ico`.
+- Banner del README: `assets/banner/make-banner.ps1` regenera `mycena-banner.png`.
 
 ## Verificar una descarga
 
