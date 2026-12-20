@@ -18,8 +18,12 @@ RUN cargo build --release --locked -p mycena-bot
 #    Torch solo se usa aquí; no llega a la imagen final.
 FROM python:3.12-slim AS models
 ARG PAIRS="es-en en-es"
-RUN pip install --no-cache-dir ctranslate2 transformers sentencepiece \
-    && pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+# Versiones fijas: las probadas con tools/convert-opus-mt.ps1. Con otras,
+# transformers puede intentar leer los pesos antiguos (.bin) en vez de
+# safetensors, y torch los rechaza por seguridad.
+RUN pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu \
+    && pip install --no-cache-dir ctranslate2==4.9.2 transformers==5.26.0 \
+        sentencepiece==0.2.3 safetensors==0.8.0 huggingface_hub==2.6.0
 RUN for pair in $PAIRS; do \
         ct2-transformers-converter --model "Helsinki-NLP/opus-mt-$pair" \
             --output_dir "/models/$pair" --quantization int8 \

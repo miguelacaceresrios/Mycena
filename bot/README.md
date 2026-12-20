@@ -51,7 +51,8 @@ cd Mycena
 sudo docker build -f bot/Dockerfile -t mycena-bot .
 ```
 
-La primera compilación tarda unos 20–30 minutos.
+La primera compilación tarda unos 20–30 minutos. La imagen final ocupa unos 425 MB
+(el bot más los paquetes de español ↔ inglés).
 
 Guarda el token en un archivo que solo tú puedas leer y arranca el bot:
 
