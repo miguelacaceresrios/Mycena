@@ -1,4 +1,4 @@
-![Mycena](assets/banner/banner.png)
+![Mycena](assets/banner/mycena-banner.png)
 
 > 🚧 En desarrollo. Aún no hay versión para descargar.
 

@@ -1,11 +1,11 @@
-# Genera assets/banner/banner.png, el banner del README en GitHub: el nombre y
+# Genera assets/banner/mycena-banner.png, el banner del README en GitHub: el nombre y
 # el lema centrados sobre fondo plano, con la paleta del ícono.
 # Uso: powershell -ExecutionPolicy Bypass -File assets\banner\make-banner.ps1
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
-$outPath = Join-Path $PSScriptRoot 'banner.png'
+$outPath = Join-Path $PSScriptRoot 'mycena-banner.png'
 
 # Lienzo a 2x para pantallas HiDPI (GitHub lo escala).
 $W = 1600; $H = 400
