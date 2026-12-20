@@ -7,16 +7,19 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{fmt, io, thread};
 
+use mycena_core::lang::pair_label;
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_A, VK_C, VK_RIGHT, VK_V};
 use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, PostMessageW, WM_CLOSE};
 
 use crate::clipboard::{self, Clipboard, Snapshot};
+use crate::engine::{self, EngineError};
 use crate::hotkeys::Hotkey;
 use crate::input;
+use crate::settings;
 use crate::tray::{self, Notice};
 
 /// Largo máximo aceptado. Discord permite 2000 caracteres (4000 con Nitro):
@@ -67,7 +70,19 @@ impl Window {
 /// Lanza la acción del atajo en un hilo worker. Si ya hay una en curso, se ignora.
 pub fn run(window: Window, hotkey: Hotkey) {
     if hotkey == Hotkey::CycleLanguage {
-        log::info!("Cambiar idioma: llega junto con el motor de traducción");
+        // Rápido y sin esperar teclas: se atiende en el hilo principal.
+        let (kind, text) = match settings::cycle_write_pair() {
+            Some(pair) => (
+                Notice::Info,
+                format!("Lo que escribes: {}", pair_label(&pair)),
+            ),
+            None => (
+                Notice::Warning,
+                "No hay paquetes de idiomas instalados.".to_owned(),
+            ),
+        };
+        tray::refresh_tip(window.hwnd(), false);
+        tray::notify(window.hwnd(), kind, "Mycena", &text);
         return;
     }
     if EXIT_PENDING.load(Ordering::SeqCst) || BUSY.swap(true, Ordering::SeqCst) {
@@ -142,9 +157,21 @@ fn write(window: Window) -> Result<(), Failure> {
         }
     };
 
-    let translated = fake_translate(&original);
+    let start = Instant::now();
+    let translated = match engine::translate(&settings::get().write_pair, &original) {
+        Ok(text) => text,
+        Err(err) => {
+            // Lo copiado sigue en el portapapeles: hay que devolver el del usuario.
+            restore_if_changed(window, &saved);
+            return Err(err.into());
+        }
+    };
+    let ms = start.elapsed().as_millis();
     paste(window, &translated, &saved.snapshot)?;
-    log::info!("Escribir: {} caracteres", original.chars().count());
+    log::info!(
+        "Escribir: {} caracteres en {ms} ms",
+        original.chars().count()
+    );
 
     *LAST_WRITE.lock().unwrap_or_else(PoisonError::into_inner) = Some((foreground(), original));
     Ok(())
@@ -158,8 +185,10 @@ fn read(window: Window) -> Result<(), Failure> {
     restore_if_changed(window, &saved);
     let text = copied?;
 
-    let translated = fake_translate(&text);
-    log::info!("Leer: {} caracteres", text.chars().count());
+    let start = Instant::now();
+    let translated = engine::translate(&settings::get().read_pair, &text)?;
+    let ms = start.elapsed().as_millis();
+    log::info!("Leer: {} caracteres en {ms} ms", text.chars().count());
     // Temporal hasta el overlay (fase 4): el resultado sale en una notificación.
     tray::notify(window.hwnd(), Notice::Info, "Mycena · Leer", &translated);
     Ok(())
@@ -288,12 +317,6 @@ fn foreground() -> usize {
     unsafe { GetForegroundWindow() as usize }
 }
 
-/// Traductor falso de la fase 2: invierte el texto para probar el flujo
-/// completo. Lo reemplaza el pipeline de `mycena-core`.
-fn fake_translate(text: &str) -> String {
-    text.chars().rev().collect()
-}
-
 #[derive(Debug)]
 enum Failure {
     KeysHeld,
@@ -305,11 +328,18 @@ enum Failure {
     OtherWindow,
     Input,
     Clipboard(io::Error),
+    Engine(EngineError),
 }
 
 impl From<io::Error> for Failure {
     fn from(err: io::Error) -> Self {
         Failure::Clipboard(err)
+    }
+}
+
+impl From<EngineError> for Failure {
+    fn from(err: EngineError) -> Self {
+        Failure::Engine(err)
     }
 }
 
@@ -344,6 +374,7 @@ impl fmt::Display for Failure {
             }
             Failure::Input => write!(f, "Windows bloqueó las teclas simuladas."),
             Failure::Clipboard(err) => write!(f, "No se pudo usar el portapapeles: {err}"),
+            Failure::Engine(err) => err.fmt(f),
         }
     }
 }
@@ -372,10 +403,5 @@ mod tests {
             checked(Some("a".repeat(MAX_CHARS + 1)), Failure::NoText),
             Err(Failure::TooLong(n)) if n == MAX_CHARS + 1
         ));
-    }
-
-    #[test]
-    fn traductor_falso_respeta_emojis_y_acentos() {
-        assert_eq!(fake_translate("hola 😄 ñandú"), "údnañ 😄 aloh");
     }
 }

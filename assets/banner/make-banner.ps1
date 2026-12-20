@@ -1,43 +1,39 @@
-# Genera assets/banner/banner.png, el banner del README en GitHub.
+# Genera assets/banner/banner.png, el banner del README en GitHub: el ícono y
+# el nombre centrados sobre fondo plano, con la paleta del ícono.
 # Uso: powershell -ExecutionPolicy Bypass -File assets\banner\make-banner.ps1
-# Solo usa System.Drawing (incluido en Windows); no requiere nada extra.
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$iconPath = Join-Path $root 'assets\icon\mycena.png'
 $outPath = Join-Path $PSScriptRoot 'banner.png'
 
-# Lienzo a 2x para que se vea nítido en pantallas HiDPI (GitHub lo escala).
+# Lienzo a 2x para pantallas HiDPI (GitHub lo escala).
 $W = 1600; $H = 400
 $bmp = New-Object System.Drawing.Bitmap $W, $H
 $g = [System.Drawing.Graphics]::FromImage($bmp)
 $g.SmoothingMode = 'AntiAlias'
+$g.InterpolationMode = 'HighQualityBicubic'
 $g.TextRenderingHint = 'AntiAliasGridFit'
+$g.Clear([System.Drawing.Color]::FromArgb(255, 22, 17, 32)) # #161120, fondo del ícono
 
-# Fondo oscuro con tinte violeta.
-$rect = New-Object System.Drawing.Rectangle 0, 0, $W, $H
-$bg = New-Object System.Drawing.Drawing2D.LinearGradientBrush $rect,
-    ([System.Drawing.Color]::FromArgb(255, 14, 11, 22)),
-    ([System.Drawing.Color]::FromArgb(255, 30, 20, 48)), 20.0
-$g.FillRectangle($bg, $rect)
+$font = New-Object System.Drawing.Font 'Segoe UI Semibold', 132, ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)
+$text = 'Mycena'
+$fmt = [System.Drawing.StringFormat]::GenericTypographic
+$textSize = $g.MeasureString($text, $font, [int]::MaxValue, $fmt)
 
-# Brillo suave detrás del título.
-$path = New-Object System.Drawing.Drawing2D.GraphicsPath
-$path.AddEllipse(($W / 2) - 520, ($H / 2) - 170, 1040, 340)
-$glow = New-Object System.Drawing.Drawing2D.PathGradientBrush $path
-$glow.CenterColor = [System.Drawing.Color]::FromArgb(90, 150, 100, 255)
-$glow.SurroundColors = @([System.Drawing.Color]::FromArgb(0, 150, 100, 255))
-$g.FillPath($glow, $path)
+# Ícono + espacio + nombre, centrados como un solo bloque.
+$iconSize = 170; $gap = 48
+$total = $iconSize + $gap + $textSize.Width
+$x = ($W - $total) / 2
 
-# Título centrado.
-$font = New-Object System.Drawing.Font 'Segoe UI Semibold', 150, ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)
-$fmt = New-Object System.Drawing.StringFormat
-$fmt.Alignment = 'Center'; $fmt.LineAlignment = 'Center'
-$textRect = New-Object System.Drawing.RectangleF 0, 0, $W, $H
-$brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush $textRect,
-    ([System.Drawing.Color]::FromArgb(255, 245, 238, 255)),
-    ([System.Drawing.Color]::FromArgb(255, 180, 140, 255)), 0.0
-$g.DrawString('Mycena', $font, $brush, $textRect, $fmt)
+$icon = [System.Drawing.Image]::FromFile($iconPath)
+$g.DrawImage($icon, [float]$x, [float](($H - $iconSize) / 2), [float]$iconSize, [float]$iconSize)
+$icon.Dispose()
+
+$brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 236, 228, 255)) # #ECE4FF
+$g.DrawString($text, $font, $brush, [float]($x + $iconSize + $gap), [float](($H - $textSize.Height) / 2), $fmt)
 
 $g.Dispose()
 $bmp.Save($outPath, [System.Drawing.Imaging.ImageFormat]::Png)

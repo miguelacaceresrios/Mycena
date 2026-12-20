@@ -21,7 +21,31 @@ cargo build --release
 ```
 
 Los binarios quedan en `target\release\`. Durante el desarrollo, `cargo run -p mycena`
-abre la app con una consola donde se ven los logs.
+abre la app con una consola donde se ven los logs. La primera compilación tarda unos
+10 minutos porque compila CTranslate2 (C++); después queda en caché.
+
+Si tienes varias versiones de Visual Studio y la más nueva no tiene C++, indícale a
+CMake cuál usar, por ejemplo `$env:CMAKE_GENERATOR = "Visual Studio 16 2019"`. Si
+cambias de generador, borra antes `target\release\build\*-sys-*`.
+
+### Paquetes de idiomas para probar
+
+El motor busca cada par en `%LOCALAPPDATA%\Mycena\models\<par>\` (por ahora la app
+usa `es-en` para escribir y `en-es` para leer). Para generarlos desde los modelos
+OPUS-MT de Hugging Face:
+
+```powershell
+pip install ctranslate2 transformers sentencepiece
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+.\tools\convert-opus-mt.ps1 es-en
+.\tools\convert-opus-mt.ps1 en-es
+```
+
+Y para probar un paquete sin la app:
+
+```powershell
+.\target\release\mycena-engine.exe es-en "hola, ¿cómo estás?"
+```
 
 Antes de abrir un PR, verifica lo mismo que el CI:
 
@@ -51,8 +75,11 @@ El workspace tiene tres crates:
   `Translator` y protocolo IPC.
 - `mycena` → `mycena.exe`: bandeja, atajos, portapapeles y overlay. Siempre activa
   y mínima.
-- `mycena-engine` → `mycena-engine.exe`: el motor de traducción offline. Se abre
-  al traducir, atiende por named pipe y se cierra solo cuando dejas de usarlo.
+- `mycena-engine` → `mycena-engine.exe`: el motor de traducción offline
+  (CTranslate2 + OPUS-MT en int8). `mycena.exe` lo abre al traducir y le habla por
+  los pipes anónimos de su stdin/stdout, así que ningún otro programa puede
+  meterse en la conversación. Se cierra solo tras 3 minutos sin uso o cuando se
+  cierra `mycena.exe`.
 
 Los atajos usan `RegisterHotKey`: no hay hooks de teclado. Las API keys opcionales
 de la nube se guardan cifradas con DPAPI.
@@ -97,7 +124,8 @@ Get-FileHash .\Mycena-<versión>-windows-x64.zip
 
 - [x] Bandeja y atajos globales
 - [x] Modo escribir y modo leer (con traductor de prueba)
-- [ ] Motor offline y paquetes de idiomas
+- [x] Motor offline (es↔en)
+- [ ] Descarga de paquetes de idiomas desde la app
 - [ ] Overlay nativo
 - [ ] Enmascarado para Discord y diccionario propio
 - [ ] Detección de idioma, pivote por inglés y respaldos

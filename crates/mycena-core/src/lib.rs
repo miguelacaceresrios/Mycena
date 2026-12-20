@@ -4,3 +4,7 @@
 //! No depende de Win32 para que todo sea testeable en cualquier plataforma.
 
 #![forbid(unsafe_code)]
+
+pub mod ipc;
+pub mod lang;
+pub mod settings;

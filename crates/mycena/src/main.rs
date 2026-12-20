@@ -5,11 +5,15 @@
 
 mod actions;
 mod app;
+mod autostart;
 mod clipboard;
+mod engine;
 mod hotkeys;
 mod input;
 mod logger;
+mod menu;
 mod paths;
+mod settings;
 mod tray;
 mod wstr;
 

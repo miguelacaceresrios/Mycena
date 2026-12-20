@@ -13,6 +13,11 @@ pub fn local_dir() -> Option<PathBuf> {
     known_dir("LOCALAPPDATA")
 }
 
+/// `%LOCALAPPDATA%\Mycena\models`: un paquete de idioma por carpeta (`es-en`...).
+pub fn models_dir() -> Option<PathBuf> {
+    Some(local_dir()?.join("models"))
+}
+
 fn known_dir(var: &str) -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os(var)?).join("Mycena"))
 }

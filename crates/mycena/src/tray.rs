@@ -11,14 +11,12 @@ use windows_sys::Win32::UI::Shell::{
     NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, DestroyMenu, GetSystemMetrics, HICON, IDI_APPLICATION,
-    IMAGE_ICON, LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MF_GRAYED, MF_SEPARATOR, MF_STRING,
-    PostMessageW, SM_CXSMICON, SM_CYSMICON, SM_MENUDROPALIGNMENT, SetForegroundWindow,
-    TPM_LEFTALIGN, TPM_RETURNCMD, TPM_RIGHTALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, WM_APP,
-    WM_CONTEXTMENU, WM_NULL,
+    GetSystemMetrics, HICON, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTCOLOR, LoadIconW, LoadImageW,
+    SM_CXSMICON, SM_CYSMICON, WM_APP, WM_CONTEXTMENU,
 };
 use windows_sys::core::PCWSTR;
-use windows_sys::w;
+
+use mycena_core::lang::pair_label;
 
 use crate::wstr;
 
@@ -38,16 +36,6 @@ const ICON_RESOURCE: PCWSTR = ptr::without_provenance(1);
 /// Explorer). Vive lo que vive el proceso, así que nunca se destruye.
 static ICON: AtomicPtr<core::ffi::c_void> = AtomicPtr::new(ptr::null_mut());
 
-pub enum MenuCommand {
-    OpenLog,
-    Exit,
-}
-
-// Ids de los ítems del menú. 0 queda reservado: es lo que devuelve
-// `TrackPopupMenu` cuando se cierra sin elegir nada.
-const CMD_OPEN_LOG: usize = 1;
-const CMD_EXIT: usize = 2;
-
 fn base_data(hwnd: HWND) -> NOTIFYICONDATAW {
     // SAFETY: NOTIFYICONDATAW solo contiene enteros, arrays y punteros; todo en
     // cero es un valor válido (punteros nulos, cadenas vacías).
@@ -66,10 +54,7 @@ pub fn add(hwnd: HWND) -> bool {
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     nid.uCallbackMessage = WM_TRAY;
     nid.hIcon = app_icon();
-    wstr::copy_to(
-        &mut nid.szTip,
-        "Mycena\nCtrl+Alt+T escribir · Ctrl+Alt+R leer",
-    );
+    wstr::copy_to(&mut nid.szTip, &tip_text());
     nid.Anonymous.uVersion = NOTIFYICON_VERSION_4;
 
     // SAFETY: `nid` está completamente inicializada y `cbSize` corresponde a la
@@ -107,6 +92,30 @@ fn app_icon() -> HICON {
     }
     ICON.store(icon, Ordering::Relaxed);
     icon
+}
+
+/// Tooltip: los atajos y los idiomas en uso.
+fn tip_text() -> String {
+    let settings = crate::settings::get();
+    format!(
+        "Mycena\nCtrl+Alt+T: {}\nCtrl+Alt+R: {}",
+        pair_label(&settings.write_pair),
+        pair_label(&settings.read_pair)
+    )
+}
+
+/// Actualiza el tooltip tras cambiar de idioma o pausar.
+pub fn refresh_tip(hwnd: HWND, paused: bool) {
+    let mut nid = base_data(hwnd);
+    nid.uFlags = NIF_TIP | NIF_SHOWTIP;
+    let text = if paused {
+        "Mycena (en pausa)".to_owned()
+    } else {
+        tip_text()
+    };
+    wstr::copy_to(&mut nid.szTip, &text);
+    // SAFETY: igual que en `add`.
+    unsafe { Shell_NotifyIconW(NIM_MODIFY, &nid) };
 }
 
 pub fn remove(hwnd: HWND) {
@@ -149,58 +158,6 @@ pub fn anchor(wparam: usize) -> (i32, i32) {
     let x = (wparam & 0xFFFF) as u16 as i16;
     let y = ((wparam >> 16) & 0xFFFF) as u16 as i16;
     (i32::from(x), i32::from(y))
-}
-
-/// Muestra el menú en `(x, y)` y devuelve el comando elegido. Bloquea hasta que
-/// el menú se cierra (corre su propio loop modal, que sigue despachando mensajes).
-pub fn show_menu(hwnd: HWND, x: i32, y: i32) -> Option<MenuCommand> {
-    // SAFETY: crea un menú vacío sin dueño; se destruye abajo.
-    let menu = unsafe { CreatePopupMenu() };
-    if menu.is_null() {
-        return None;
-    }
-    let title = wstr::to_wide(concat!("Mycena ", env!("CARGO_PKG_VERSION")));
-    // SAFETY: `menu` es válido y los textos son UTF-16 con NUL; AppendMenuW los copia.
-    unsafe {
-        AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, title.as_ptr());
-        AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        AppendMenuW(menu, MF_STRING, CMD_OPEN_LOG, w!("Abrir log"));
-        AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        AppendMenuW(menu, MF_STRING, CMD_EXIT, w!("Salir"));
-    }
-
-    // SAFETY: GetSystemMetrics solo lee configuración del sistema.
-    let align = if unsafe { GetSystemMetrics(SM_MENUDROPALIGNMENT) } != 0 {
-        TPM_RIGHTALIGN
-    } else {
-        TPM_LEFTALIGN
-    };
-    // Rareza documentada de Win32: si nuestra ventana no está en primer plano al
-    // abrir el menú, este no se cierra al hacer clic afuera. Y el WM_NULL de
-    // después evita que el siguiente menú se cierre solo.
-    // SAFETY: `menu` y `hwnd` son válidos; TPM_RETURNCMD hace que TrackPopupMenu
-    // devuelva el id elegido en vez de enviar WM_COMMAND.
-    let cmd = unsafe {
-        SetForegroundWindow(hwnd);
-        let cmd = TrackPopupMenu(
-            menu,
-            TPM_RETURNCMD | TPM_RIGHTBUTTON | align,
-            x,
-            y,
-            0,
-            hwnd,
-            ptr::null(),
-        );
-        PostMessageW(hwnd, WM_NULL, 0, 0);
-        DestroyMenu(menu);
-        cmd
-    };
-
-    match cmd as usize {
-        CMD_OPEN_LOG => Some(MenuCommand::OpenLog),
-        CMD_EXIT => Some(MenuCommand::Exit),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

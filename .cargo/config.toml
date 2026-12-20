@@ -1,0 +1,7 @@
+# CRT estático en Windows para los dos exe:
+# - mycena-engine lo necesita: CTranslate2 (vía ct2rs) se compila con /MT y mezclar
+#   /MT con /MD no enlaza.
+# - mycena.exe deja de depender de VCRUNTIME140.dll (~+93 KiB), así funciona en
+#   PCs sin el redistribuible de Visual C++ instalado.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
