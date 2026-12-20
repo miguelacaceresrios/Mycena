@@ -1,0 +1,27 @@
+[package]
+name = "mycena-bot"
+description = "Bot de Discord de Mycena: traduce con el motor offline desde cualquier dispositivo."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Solo el bot usa async (tokio + serenity): es un programa de servidor aparte y
+# no afecta el tamaño ni la RAM de la app de bandeja.
+[dependencies]
+mycena-core.workspace = true
+mycena-engine = { path = "../mycena-engine" }
+serenity = { version = "0.12.5", default-features = false, features = [
+    "builder",
+    "client",
+    "gateway",
+    "http",
+    "model",
+    "rustls_backend",
+    "utils",
+] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

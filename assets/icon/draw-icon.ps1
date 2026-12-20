@@ -26,9 +26,9 @@ function New-RoundRect([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
 }
 
 # Paleta (la misma del menú y el banner).
-$bg = [System.Drawing.Color]::FromArgb(255, 22, 17, 32)      # #161120
-$cap = [System.Drawing.Color]::FromArgb(255, 180, 140, 255)  # #B48CFF
-$stem = [System.Drawing.Color]::FromArgb(255, 236, 228, 255) # #ECE4FF
+$bg = [System.Drawing.Color]::FromArgb(255, 23, 18, 13)      # #17120D
+$cap = [System.Drawing.Color]::FromArgb(255, 255, 178, 90)   # #FFB25A
+$stem = [System.Drawing.Color]::FromArgb(255, 255, 243, 228) # #FFF3E4
 
 # Fondo: cuadrado redondeado a sangre (se ve bien en la bandeja clara y oscura).
 $g.FillPath((New-Object System.Drawing.SolidBrush $bg), (New-RoundRect 0 0 $S $S 112))

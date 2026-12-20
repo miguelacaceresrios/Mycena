@@ -69,7 +69,7 @@ flowchart LR
     F --> H[Restaurar y pegar u overlay]
 ```
 
-El workspace tiene tres crates:
+El workspace tiene cuatro crates:
 
 - `mycena-core`: lógica pura y testeable (sin Win32, sin `unsafe`): trait
   `Translator` y protocolo IPC.
@@ -79,7 +79,10 @@ El workspace tiene tres crates:
   (CTranslate2 + OPUS-MT en int8). `mycena.exe` lo abre al traducir y le habla por
   los pipes anónimos de su stdin/stdout, así que ningún otro programa puede
   meterse en la conversación. Se cierra solo tras 3 minutos sin uso o cuando se
-  cierra `mycena.exe`.
+  cierra `mycena.exe`. También es una librería, que reutiliza el bot.
+- `mycena-bot`: bot de Discord para traducir desde el móvil (ver
+  [bot/README.md](bot/README.md)). Es el único crate con async (tokio + serenity):
+  corre en un servidor y no afecta a la app de bandeja.
 
 Los atajos usan `RegisterHotKey`: no hay hooks de teclado. Las API keys opcionales
 de la nube se guardan cifradas con DPAPI.
@@ -87,7 +90,8 @@ de la nube se guardan cifradas con DPAPI.
 ## Reglas del proyecto
 
 - `mycena.exe` < 2 MB, < 10 MB de RAM en reposo y 0 % de CPU en reposo.
-- Nada de async/tokio ni frameworks de UI: Win32 directo con `windows-sys`.
+- En la app de bandeja, nada de async/tokio ni frameworks de UI: Win32 directo con
+  `windows-sys`. El bot es la excepción, porque es un programa de servidor aparte.
 - Cada dependencia nueva se justifica (qué aporta y cuánto pesa).
 - Cada bloque `unsafe` lleva un comentario `// SAFETY:` explicando por qué es correcto.
 - Los modelos se descargan en runtime a `%LOCALAPPDATA%\Mycena\models\`; nunca
@@ -125,6 +129,7 @@ Get-FileHash .\Mycena-<versión>-windows-x64.zip
 - [x] Bandeja y atajos globales
 - [x] Modo escribir y modo leer (con traductor de prueba)
 - [x] Motor offline (es↔en)
+- [x] Bot de Discord (`/traducir` y menú contextual)
 - [ ] Descarga de paquetes de idiomas desde la app
 - [ ] Overlay nativo
 - [ ] Enmascarado para Discord y diccionario propio

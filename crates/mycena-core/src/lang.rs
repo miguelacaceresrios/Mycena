@@ -41,6 +41,33 @@ pub fn pair_label(pair: &str) -> String {
     }
 }
 
+/// Elige el par instalado para traducir a `target`, opcionalmente desde `from`.
+/// Sin `from` y con varios orígenes posibles, prefiere el inglés, que es lo
+/// más común en chats; si no, el primero.
+pub fn choose_pair<'a>(
+    installed: &'a [String],
+    from: Option<&str>,
+    target: &str,
+) -> Option<&'a str> {
+    let candidates: Vec<&String> = installed
+        .iter()
+        .filter(|pair| {
+            pair.split_once('-')
+                .is_some_and(|(f, t)| t == target && from.is_none_or(|from| from == f))
+        })
+        .collect();
+    candidates
+        .iter()
+        .find(|pair| pair.starts_with("en-"))
+        .or(candidates.first())
+        .map(|pair| pair.as_str())
+}
+
+/// Idioma de un locale de Discord o del sistema: `es-ES` → `es`, `pt-BR` → `pt`.
+pub fn locale_language(locale: &str) -> &str {
+    locale.split(['-', '_']).next().unwrap_or(locale)
+}
+
 /// Traduce `text` línea por línea con una sola llamada a `translate`.
 ///
 /// Los modelos traducen mejor frases sueltas que bloques con saltos de línea, y
@@ -106,6 +133,26 @@ mod tests {
         ] {
             assert!(!is_valid_pair(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn elige_par_por_destino_y_origen() {
+        let installed: Vec<String> = ["en-es", "es-en", "fr-es", "pt-es"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(choose_pair(&installed, None, "en"), Some("es-en"));
+        // Varios orígenes hacia español: sin `from`, el inglés.
+        assert_eq!(choose_pair(&installed, None, "es"), Some("en-es"));
+        assert_eq!(choose_pair(&installed, Some("fr"), "es"), Some("fr-es"));
+        assert_eq!(choose_pair(&installed, Some("de"), "es"), None);
+        assert_eq!(choose_pair(&installed, None, "ru"), None);
+    }
+
+    #[test]
+    fn idioma_del_locale() {
+        assert_eq!(locale_language("es-ES"), "es");
+        assert_eq!(locale_language("pt_BR"), "pt");
+        assert_eq!(locale_language("en"), "en");
     }
 
     #[test]
