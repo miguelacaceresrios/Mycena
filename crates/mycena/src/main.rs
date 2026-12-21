@@ -14,6 +14,7 @@ mod input;
 mod live;
 mod logger;
 mod menu;
+mod models;
 mod panel;
 mod paths;
 mod settings;

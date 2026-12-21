@@ -33,7 +33,31 @@ fn load() -> Settings {
     paths::config_dir()
         .and_then(|dir| fs::read_to_string(dir.join("config.toml")).ok())
         .map(|text| Settings::parse(&text))
-        .unwrap_or_default()
+        .unwrap_or_else(first_run_defaults)
+}
+
+/// Primera vez: el sentido según el idioma de Windows. Con Windows en
+/// inglés se escribe en inglés y se lee español; si no, al revés.
+fn first_run_defaults() -> Settings {
+    let mut settings = Settings::default();
+    if windows_language() == "en" {
+        settings.write_pair = "en-es".into();
+        settings.read_pair = "es-en".into();
+    }
+    settings
+}
+
+fn windows_language() -> String {
+    let mut buf = [0u16; 85]; // LOCALE_NAME_MAX_LENGTH
+    // SAFETY: búfer local escribible con su largo exacto.
+    let len = unsafe {
+        windows_sys::Win32::Globalization::GetUserDefaultLocaleName(
+            buf.as_mut_ptr(),
+            buf.len() as i32,
+        )
+    };
+    let name = String::from_utf16_lossy(&buf[..(len.max(1) - 1) as usize]);
+    lang::locale_language(&name).to_owned()
 }
 
 fn save(settings: &Settings) {

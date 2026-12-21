@@ -28,11 +28,17 @@ Si tienes varias versiones de Visual Studio y la más nueva no tiene C++, indíc
 CMake cuál usar, por ejemplo `$env:CMAKE_GENERATOR = "Visual Studio 16 2019"`. Si
 cambias de generador, borra antes `target\release\build\*-sys-*`.
 
-### Paquetes de idiomas para probar
+### Paquetes de idiomas
 
-El motor busca cada par en `%LOCALAPPDATA%\Mycena\models\<par>\` (por ahora la app
-usa `es-en` para escribir y `en-es` para leer). Para generarlos desde los modelos
-OPUS-MT de Hugging Face:
+El motor busca cada par en `%LOCALAPPDATA%\Mycena\models\<par>\`. La app descarga
+`es-en` y `en-es` sola al arrancar (`models.rs`, con WinHTTP) desde la release
+`models-v1`, cuyos archivos se llaman `<par>-<archivo>` (`es-en-model.bin`...), y
+verifica cada uno con el SHA-256 fijado en el código; `model.bin` se escribe al
+final para que un paquete a medias no cuente como instalado. Para publicar un
+par nuevo: convertirlo, subir sus 5 archivos a la release y agregar sus huellas
+(`sha256sum`) a `models.rs`.
+
+Para generarlos desde los modelos OPUS-MT de Hugging Face:
 
 ```powershell
 pip install ctranslate2 transformers sentencepiece
@@ -128,7 +134,7 @@ Get-FileHash .\Mycena-<versión>-windows-x64.zip
 
 | Métrica | Valor |
 | --- | --- |
-| Tamaño de `mycena.exe` | ~445 KB |
+| Tamaño de `mycena.exe` | ~457 KB |
 | RAM en reposo | ~3,6 MB privada (20 MB de working set con UI Automation cargada) |
 | RAM traduciendo | por medir |
 | Latencia por frase | por medir |
@@ -139,7 +145,7 @@ Get-FileHash .\Mycena-<versión>-windows-x64.zip
 - [x] Modo escribir y modo leer (con traductor de prueba)
 - [x] Motor offline (es↔en)
 - [x] Bot de Discord (`/traducir` y menú contextual)
-- [ ] Descarga de paquetes de idiomas desde la app
+- [x] Descarga automática de español↔inglés la primera vez
 - [ ] Overlay nativo
 - [ ] Enmascarado para Discord y diccionario propio
 - [x] Detección de idioma y pivote por inglés en el motor
@@ -152,8 +158,10 @@ Get-FileHash .\Mycena-<versión>-windows-x64.zip
 
 ## Créditos
 
-Los modelos de traducción usados por Mycena y sus licencias se listarán aquí
-y en la pantalla "Acerca de" de la app.
+Traducción: modelos [OPUS-MT](https://github.com/Helsinki-NLP/Opus-MT) de la
+Universidad de Helsinki (`Helsinki-NLP/opus-mt-es-en` y `opus-mt-en-es`), licencia
+CC-BY 4.0, convertidos a CTranslate2 int8. Se listarán también en la pantalla
+"Acerca de" de la app.
 
 ## Licencia
 

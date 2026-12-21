@@ -138,6 +138,7 @@ fn worker() {
     let mut last_read: Option<Instant> = None;
     let mut last_discord: isize = 0;
     let mut notice: Option<String> = None;
+    let mut last_target = String::new();
 
     loop {
         if !is_enabled() {
@@ -175,6 +176,12 @@ fn worker() {
         // Primero los más recientes (abajo), publicando a medida que se
         // traducen: el panel se va llenando en vez de quedarse en blanco.
         let target = my_language();
+        if target != last_target {
+            // Cambió el sentido (⇄): lo traducido era para el otro idioma.
+            cache.clear();
+            notice = None;
+            last_target.clone_from(&target);
+        }
         for message in messages.iter().rev() {
             if cache.contains_key(&message.id) || !is_enabled() {
                 continue;
@@ -222,17 +229,28 @@ fn build(
     cache: &HashMap<String, Option<(String, String)>>,
     notice: &Option<String>,
 ) -> Snapshot {
-    let entries = messages
-        .iter()
-        .filter_map(|m| {
-            let (from, text) = cache.get(&m.id)?.as_ref()?;
-            Some(Entry {
+    // Mensajes seguidos de la misma persona van en una sola tarjeta, como
+    // los agrupa Discord. Un mensaje en tu idioma en medio corta el grupo.
+    let mut entries: Vec<Entry> = Vec::new();
+    let mut open = false;
+    for m in messages {
+        let Some((from, text)) = cache.get(&m.id).and_then(Option::as_ref) else {
+            open = false;
+            continue;
+        };
+        match entries.last_mut() {
+            Some(last) if open && last.author == m.author && last.from == *from => {
+                last.text.push('\n');
+                last.text.push_str(text);
+            }
+            _ => entries.push(Entry {
                 author: m.author.clone(),
                 from: from.clone(),
                 text: text.clone(),
-            })
-        })
-        .collect();
+            }),
+        }
+        open = true;
+    }
     Snapshot {
         discord: Some((discord, [rect.left, rect.top, rect.right, rect.bottom])),
         entries,
@@ -241,10 +259,14 @@ fn build(
     }
 }
 
-/// Tu idioma: el de destino del modo leer (por defecto, español).
+/// Tu idioma: el de origen de lo que escribes (`es-en` → `es`). Así el
+/// panel sirve en los dos sentidos: quien escribe en inglés (`en-es`) ve
+/// traducidos los mensajes en español.
 pub fn my_language() -> String {
-    let pair = settings::get().read_pair;
-    pair.split_once('-').map_or("es", |(_, to)| to).to_owned()
+    let pair = settings::get().write_pair;
+    pair.split_once('-')
+        .map_or("es", |(from, _)| from)
+        .to_owned()
 }
 
 /// Discord, si está al frente (o lo está el panel y Discord sigue abierto).

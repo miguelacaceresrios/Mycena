@@ -31,11 +31,11 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallWindowProcW, CreateWindowExW, DefWindowProcW, ES_AUTOVSCROLL, ES_MULTILINE, GWLP_WNDPROC,
     GetClientRect, GetParent, GetWindowTextLengthW, GetWindowTextW, HWND_TOPMOST, IDC_ARROW,
-    LoadCursorW, MoveWindow, PostMessageW, RegisterClassW, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-    SendMessageW, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, WM_APP, WM_CHAR,
-    WM_CTLCOLOREDIT, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_PAINT, WM_SETFONT,
-    WM_SIZE, WNDCLASSW, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
-    WS_VSCROLL,
+    LoadCursorW, MoveWindow, PostMessageW, RegisterClassW, SW_HIDE, SW_SHOW, SWP_NOACTIVATE,
+    SWP_SHOWWINDOW, SendMessageW, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
+    WM_APP, WM_CHAR, WM_CTLCOLOREDIT, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    WM_PAINT, WM_SETFONT, WM_SIZE, WNDCLASSW, WS_CHILD, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WS_VISIBLE, WS_VSCROLL,
 };
 use windows_sys::w;
 
@@ -66,6 +66,18 @@ const CARD_PAD: i32 = 10;
 const CARD_GAP: i32 = 8;
 const AUTHOR_H: i32 = 18;
 const CLOSE: i32 = 28;
+/// Pestañita del panel plegado.
+const TAB_W: i32 = 34;
+const TAB_H: i32 = 104;
+
+/// Botón bajo el puntero.
+#[derive(Clone, Copy, PartialEq)]
+enum Hover {
+    None,
+    Close,
+    Collapse,
+    Tab,
+}
 
 struct Panel {
     hwnd: HWND,
@@ -75,7 +87,9 @@ struct Panel {
     /// Posición actual, para no mover la ventana si no cambió.
     placed: Option<[i32; 4]>,
     sending: bool,
-    close_hover: bool,
+    /// Plegado a una pestañita en el borde de Discord.
+    collapsed: bool,
+    hover: Hover,
     tracking_leave: bool,
 }
 
@@ -178,7 +192,8 @@ pub fn create(owner: HWND) {
             snapshot: Snapshot::default(),
             placed: None,
             sending: false,
-            close_hover: false,
+            collapsed: false,
+            hover: Hover::None,
             tracking_leave: false,
         });
     });
@@ -215,6 +230,38 @@ fn close_rect(hwnd: HWND, width: i32) -> RECT {
         right: width - pad,
         bottom: top + size,
     }
+}
+
+/// Botón plegar, a la izquierda de cerrar.
+fn collapse_rect(hwnd: HWND, width: i32) -> RECT {
+    let close = close_rect(hwnd, width);
+    let shift = close.right - close.left + px(hwnd, 2);
+    RECT {
+        left: close.left - shift,
+        right: close.right - shift,
+        ..close
+    }
+}
+
+fn is_collapsed() -> bool {
+    PANEL.with(|p| p.borrow().as_ref().is_some_and(|panel| panel.collapsed))
+}
+
+/// Pliega o despliega el panel y lo vuelve a ubicar.
+fn set_collapsed(hwnd: HWND, collapsed: bool) {
+    let edit = PANEL.with(|p| {
+        let mut p = p.borrow_mut();
+        let panel = p.as_mut()?;
+        panel.collapsed = collapsed;
+        panel.placed = None; // fuerza a moverlo
+        panel.hover = Hover::None;
+        Some(panel.edit)
+    });
+    if let Some(edit) = edit {
+        // SAFETY: `edit` es nuestro EDIT.
+        unsafe { ShowWindow(edit, if collapsed { SW_HIDE } else { SW_SHOW }) };
+    }
+    on_update(hwnd);
 }
 
 /// Rectángulo de la caja de respuesta (el marco; el EDIT va adentro).
@@ -264,8 +311,16 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
         }
         WM_MOUSEMOVE => {
             let (x, y) = point(lparam);
-            let close = close_rect(hwnd, client_rect(hwnd).right);
-            let hover = inside(&close, x, y);
+            let width = client_rect(hwnd).right;
+            let hover = if is_collapsed() {
+                Hover::Tab
+            } else if inside(&close_rect(hwnd, width), x, y) {
+                Hover::Close
+            } else if inside(&collapse_rect(hwnd, width), x, y) {
+                Hover::Collapse
+            } else {
+                Hover::None
+            };
             let (changed, track) = PANEL.with(|p| {
                 let mut p = p.borrow_mut();
                 let Some(panel) = p.as_mut() else {
@@ -273,8 +328,8 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 };
                 let track = !panel.tracking_leave;
                 panel.tracking_leave = true;
-                let changed = panel.close_hover != hover;
-                panel.close_hover = hover;
+                let changed = panel.hover != hover;
+                panel.hover = hover;
                 (changed, track)
             });
             if track {
@@ -295,14 +350,19 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
             PANEL.with(|p| {
                 if let Some(panel) = p.borrow_mut().as_mut() {
                     panel.tracking_leave = false;
-                    panel.close_hover = false;
+                    panel.hover = Hover::None;
                 }
             });
             repaint(hwnd);
         }
         WM_LBUTTONUP => {
             let (x, y) = point(lparam);
-            if inside(&close_rect(hwnd, client_rect(hwnd).right), x, y) {
+            let width = client_rect(hwnd).right;
+            if is_collapsed() {
+                set_collapsed(hwnd, false);
+            } else if inside(&collapse_rect(hwnd, width), x, y) {
+                set_collapsed(hwnd, true);
+            } else if inside(&close_rect(hwnd, width), x, y) {
                 let owner = PANEL.with(|p| p.borrow().as_ref().map(|panel| panel.owner));
                 if let Some(owner) = owner {
                     crate::app::set_live_panel(owner, false);
@@ -351,7 +411,7 @@ fn on_update(hwnd: HWND) {
     let target = snapshot
         .discord
         .filter(|_| live::is_enabled())
-        .map(|(_, r)| placement(hwnd, r));
+        .map(|(_, r)| placement(hwnd, r, is_collapsed()));
     let moved = PANEL.with(|p| {
         let mut p = p.borrow_mut();
         let Some(panel) = p.as_mut() else {
@@ -387,7 +447,7 @@ fn on_update(hwnd: HWND) {
 
 /// `[x, y, ancho, alto]` del panel para Discord en `discord` (left, top,
 /// right, bottom): a su derecha si cabe en el monitor; si no, por dentro.
-fn placement(hwnd: HWND, discord: [i32; 4]) -> [i32; 4] {
+fn placement(hwnd: HWND, discord: [i32; 4], collapsed: bool) -> [i32; 4] {
     let [left, top, right, bottom] = discord;
     let width = px(hwnd, WIDTH);
     let gap = px(hwnd, 6);
@@ -406,6 +466,17 @@ fn placement(hwnd: HWND, discord: [i32; 4]) -> [i32; 4] {
         GetMonitorInfoW(monitor, &mut info);
         info.rcWork
     };
+    if collapsed {
+        // Pestañita pegada al borde derecho de Discord (por fuera si cabe),
+        // a media altura.
+        let (w, h) = (px(hwnd, TAB_W), px(hwnd, TAB_H));
+        let x = if right + w <= work.right {
+            right
+        } else {
+            right.min(work.right) - w
+        };
+        return [x, top + (bottom - top - h) / 2, w, h];
+    }
     let x = if right + gap + width <= work.right {
         right + gap
     } else {
@@ -542,6 +613,20 @@ fn paint(panel: &Panel) {
         let old_font = SelectObject(dc, regular);
         let pad = p(PAD);
 
+        if panel.collapsed {
+            paint_tab(dc, panel, &client, bold, small);
+            BitBlt(hdc, 0, 0, w, h, dc, 0, 0, SRCCOPY);
+            SelectObject(dc, old_font);
+            SelectObject(dc, old_bitmap);
+            DeleteObject(regular);
+            DeleteObject(bold);
+            DeleteObject(small);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+            EndPaint(hwnd, &ps);
+            return;
+        }
+
         // Encabezado: nombre, estado y cerrar.
         let header = RECT {
             left: pad,
@@ -559,17 +644,24 @@ fn paint(panel: &Panel) {
         };
         text(dc, "● en vivo", status, ACCENT, DT_LEFT);
         let close = close_rect(hwnd, w);
-        if panel.close_hover {
-            round_rect(dc, &close, p(8), HOVER);
+        let collapse = collapse_rect(hwnd, w);
+        for (rect, glyph, which) in [(close, "✕", Hover::Close), (collapse, "›", Hover::Collapse)]
+        {
+            let on = panel.hover == which;
+            if on {
+                round_rect(dc, &rect, p(8), HOVER);
+            }
+            SelectObject(
+                dc,
+                if which == Hover::Collapse {
+                    bold
+                } else {
+                    regular
+                },
+            );
+            text(dc, glyph, rect, if on { TEXT } else { MUTED }, DT_CENTER);
         }
         SelectObject(dc, regular);
-        text(
-            dc,
-            "✕",
-            close,
-            if panel.close_hover { TEXT } else { MUTED },
-            DT_CENTER,
-        );
         let line = RECT {
             left: pad,
             top: p(HEADER_H) - 1,
@@ -692,6 +784,42 @@ fn paint(panel: &Panel) {
         DeleteObject(bitmap);
         DeleteDC(dc);
         EndPaint(hwnd, &ps);
+    }
+}
+
+/// Panel plegado: flecha para abrir y cuántas traducciones hay.
+fn paint_tab(dc: HDC, panel: &Panel, client: &RECT, bold: HFONT, small: HFONT) {
+    let hwnd = panel.hwnd;
+    let p = |v| px(hwnd, v);
+    if panel.hover == Hover::Tab {
+        fill(dc, client, HOVER);
+    }
+    let arrow = RECT {
+        bottom: client.top + p(44),
+        ..*client
+    };
+    // SAFETY: `dc` es el DC de memoria de `paint`, con fuentes válidas.
+    unsafe { SelectObject(dc, bold) };
+    text(dc, "‹", arrow, TEXT, DT_CENTER);
+    let count = panel.snapshot.entries.len();
+    if count > 0 {
+        let label = if count > 99 {
+            "99+".to_owned()
+        } else {
+            count.to_string()
+        };
+        // SAFETY: igual que arriba.
+        unsafe { SelectObject(dc, small) };
+        let size = p(22);
+        let mid = (client.left + client.right) / 2;
+        let badge = RECT {
+            left: mid - size / 2,
+            top: arrow.bottom,
+            right: mid - size / 2 + size,
+            bottom: arrow.bottom + size,
+        };
+        round_rect(dc, &badge, size, ACCENT);
+        text(dc, &label, badge, BG, DT_CENTER);
     }
 }
 

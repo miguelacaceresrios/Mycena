@@ -91,8 +91,8 @@ pub fn run() -> io::Result<()> {
             hwnd,
             Notice::Info,
             "Mycena está lista",
-            "Vive en la bandeja, junto al reloj. Escribe un mensaje en cualquier chat y pulsa \
-             Ctrl+Alt+T para traducirlo; para leer, selecciona un texto y pulsa Ctrl+Alt+R.",
+            "Vive en la bandeja, junto al reloj. Abre Discord y aparece un panel a su derecha \
+             con los mensajes traducidos; en otras apps, Ctrl+Alt+T traduce lo que escribes.",
         );
     }
 
@@ -104,6 +104,7 @@ pub fn run() -> io::Result<()> {
     }
 
     crate::panel::create(hwnd);
+    crate::models::ensure_defaults(crate::actions::Window(hwnd));
     crate::live::set_enabled(settings::get().live_panel);
 
     log::info!("Listo");
