@@ -74,7 +74,8 @@ impl Reader {
         // SAFETY: igual que en `read`.
         unsafe {
             let root = self.uia.ElementFromHandle(HWND(hwnd as *mut _))?;
-            let items = root.FindAllBuildCache(TreeScope_Descendants, &self.list_items, &self.cache)?;
+            let items =
+                root.FindAllBuildCache(TreeScope_Descendants, &self.list_items, &self.cache)?;
             let mut prefixes = std::collections::BTreeMap::<String, usize>::new();
             for i in 0..items.Length()? {
                 let id = string(&items.GetElement(i)?.CachedAutomationId()?);
@@ -89,7 +90,10 @@ impl Reader {
                     continue;
                 }
                 let rect = item.CachedBoundingRectangle()?;
-                let kids = item.GetCachedChildren().and_then(|c| c.Length()).unwrap_or(-1);
+                let kids = item
+                    .GetCachedChildren()
+                    .and_then(|c| c.Length())
+                    .unwrap_or(-1);
                 let mut parts = Parts::default();
                 walk(&item, &mut parts, Zone::Other);
                 detail += &format!(
@@ -101,7 +105,10 @@ impl Reader {
                     parts.text.chars().count()
                 );
             }
-            Ok(format!("{} ListItem: {prefixes:?}\n{detail}", items.Length()?))
+            Ok(format!(
+                "{} ListItem: {prefixes:?}\n{detail}",
+                items.Length()?
+            ))
         }
     }
 
@@ -112,7 +119,8 @@ impl Reader {
         unsafe {
             let root = self.uia.ElementFromHandle(HWND(hwnd as *mut _))?;
             let window = root.CurrentBoundingRectangle()?;
-            let items = root.FindAllBuildCache(TreeScope_Descendants, &self.list_items, &self.cache)?;
+            let items =
+                root.FindAllBuildCache(TreeScope_Descendants, &self.list_items, &self.cache)?;
 
             let mut messages = Vec::new();
             // Los mensajes seguidos de una misma persona no repiten el nombre.
@@ -129,7 +137,8 @@ impl Reader {
                     last_author = author;
                 }
                 let rect = item.CachedBoundingRectangle()?;
-                let visible = rect.bottom > window.top && rect.top < window.bottom && rect.bottom > rect.top;
+                let visible =
+                    rect.bottom > window.top && rect.top < window.bottom && rect.bottom > rect.top;
                 let text = parts.text.trim();
                 if visible && !text.is_empty() {
                     messages.push(Message {
@@ -170,8 +179,12 @@ fn walk(element: &IUIAutomationElement, parts: &mut Parts, zone: Zone) {
         let Ok(child) = (unsafe { children.GetElement(i) }) else {
             continue;
         };
-        let id = unsafe { child.CachedAutomationId() }.map(|s| string(&s)).unwrap_or_default();
-        let class = unsafe { child.CachedClassName() }.map(|s| string(&s)).unwrap_or_default();
+        let id = unsafe { child.CachedAutomationId() }
+            .map(|s| string(&s))
+            .unwrap_or_default();
+        let class = unsafe { child.CachedClassName() }
+            .map(|s| string(&s))
+            .unwrap_or_default();
         // Tooltips y textos solo para lectores de pantalla ("Editado", fechas
         // completas...), y la cita del mensaje al que se responde.
         if class.contains("hiddenVisually") || id.starts_with("message-reply-context-") {
@@ -187,12 +200,19 @@ fn walk(element: &IUIAutomationElement, parts: &mut Parts, zone: Zone) {
         }
 
         let kind = unsafe { child.CachedControlType() }.unwrap_or_default();
-        let is_textual =
-            kind == UIA_TextControlTypeId || kind == UIA_ButtonControlTypeId || kind == UIA_HyperlinkControlTypeId;
-        let name = unsafe { child.CachedName() }.map(|s| string(&s)).unwrap_or_default();
+        let is_textual = kind == UIA_TextControlTypeId
+            || kind == UIA_ButtonControlTypeId
+            || kind == UIA_HyperlinkControlTypeId;
+        let name = unsafe { child.CachedName() }
+            .map(|s| string(&s))
+            .unwrap_or_default();
 
         match zone {
-            Zone::Author if parts.author.is_none() && kind == UIA_ButtonControlTypeId && !name.is_empty() => {
+            Zone::Author
+                if parts.author.is_none()
+                    && kind == UIA_ButtonControlTypeId
+                    && !name.is_empty() =>
+            {
                 parts.author = Some(name);
             }
             // Un trozo de texto, una mención o un enlace: se toma su nombre

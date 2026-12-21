@@ -8,18 +8,18 @@
 use std::cell::RefCell;
 use std::{mem, ptr};
 
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
     DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleBitmap,
-    CreateCompatibleDC, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET, DT_END_ELLIPSIS, DT_LEFT,
-    DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, Ellipse, EndPaint,
-    FF_DONTCARE, FW_NORMAL, FW_SEMIBOLD, FillRect, GetMonitorInfoW, GetStockObject, HDC, HFONT,
-    InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, NULL_PEN,
-    OUT_DEFAULT_PRECIS, PAINTSTRUCT, RoundRect, SRCCOPY, SelectObject, SetBkMode, SetTextColor,
-    TRANSPARENT,
+    CreateCompatibleDC, CreateFontW, CreateSolidBrush, DEFAULT_CHARSET, DT_CENTER, DT_END_ELLIPSIS,
+    DT_LEFT, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, Ellipse,
+    EndPaint, FF_DONTCARE, FW_NORMAL, FW_SEMIBOLD, FillRect, GetMonitorInfoW, GetStockObject,
+    GetTextExtentPoint32W, HDC, HFONT, InvalidateRect, MONITOR_DEFAULTTONEAREST, MONITORINFO,
+    MonitorFromPoint, NULL_PEN, OUT_DEFAULT_PRECIS, PAINTSTRUCT, RoundRect, SRCCOPY, SelectObject,
+    SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
@@ -41,7 +41,6 @@ use mycena_core::lang::pair_label;
 pub struct MenuState {
     pub installed: Vec<String>,
     pub write_pair: String,
-    pub read_pair: String,
     pub paused: bool,
     pub autostart: bool,
 }
@@ -49,7 +48,9 @@ pub struct MenuState {
 #[derive(Clone)]
 pub enum MenuCommand {
     WritePair(String),
-    ReadPair(String),
+    /// Invierte el sentido: escribir pasa a ser el par contrario y leer, el
+    /// que se escribía.
+    SwapLanguages,
     TogglePause,
     ToggleAutostart,
     OpenModels,
@@ -79,6 +80,7 @@ const PAD: i32 = 6;
 const HEADER_H: i32 = 44;
 const ROW_H: i32 = 34;
 const DIVIDER_H: i32 = 9;
+const SHORTCUT_H: i32 = 28;
 const RADIUS: i32 = 8;
 const TEXT_X: i32 = 12;
 
@@ -89,6 +91,8 @@ enum Kind {
     Toggle(bool),
     /// Abre algo o sale; el menú se cierra.
     Action,
+    /// Solo informa un atajo de teclado; no se puede pulsar.
+    Shortcut(&'static str),
 }
 
 enum Row {
@@ -108,6 +112,10 @@ impl Row {
         match self {
             Row::Header { .. } => HEADER_H,
             Row::Divider => DIVIDER_H,
+            Row::Item {
+                kind: Kind::Shortcut(_),
+                ..
+            } => SHORTCUT_H,
             Row::Item { .. } => ROW_H,
         }
     }
@@ -129,27 +137,42 @@ fn rows(state: &MenuState) -> Vec<Row> {
         let next = i.map_or(0, |i| (i + 1) % state.installed.len());
         state.installed.get(next).filter(|p| *p != current).cloned()
     };
-    let pair_value = |pair: &str| {
-        if state.installed.is_empty() {
-            "Sin paquetes".to_owned()
-        } else {
-            pair_label(pair)
-        }
+    // Una sola fila de idiomas: si está el par contrario, un clic invierte el
+    // sentido; si no, pasa al siguiente par instalado.
+    let reversed = reverse(&state.write_pair);
+    let can_swap = state.installed.contains(&reversed);
+    let (value, command) = if state.installed.is_empty() {
+        ("Sin paquetes".to_owned(), None)
+    } else if can_swap {
+        (
+            format!("{}  ⇄", pair_label(&state.write_pair)),
+            Some(MenuCommand::SwapLanguages),
+        )
+    } else {
+        (
+            pair_label(&state.write_pair),
+            next(&state.write_pair).map(MenuCommand::WritePair),
+        )
+    };
+    let shortcut = |label, keys| Row::Item {
+        label,
+        kind: Kind::Shortcut(keys),
+        command: None,
     };
     vec![
         Row::Header {
             paused: state.paused,
         },
         Row::Item {
-            label: "Escribo",
-            kind: Kind::Cycle(pair_value(&state.write_pair)),
-            command: next(&state.write_pair).map(MenuCommand::WritePair),
+            label: "Idiomas",
+            kind: Kind::Cycle(value),
+            command,
         },
-        Row::Item {
-            label: "Leo",
-            kind: Kind::Cycle(pair_value(&state.read_pair)),
-            command: next(&state.read_pair).map(MenuCommand::ReadPair),
-        },
+        Row::Divider,
+        shortcut("Traducir lo que escribo", "Ctrl Alt T"),
+        shortcut("Traducir lo seleccionado", "Ctrl Alt R"),
+        shortcut("Cambiar idioma", "Ctrl Alt L"),
+        shortcut("Deshacer", "Ctrl Alt Z"),
         Row::Divider,
         Row::Item {
             label: "Pausar atajos",
@@ -178,6 +201,14 @@ fn rows(state: &MenuState) -> Vec<Row> {
             command: Some(MenuCommand::Exit),
         },
     ]
+}
+
+/// `"es-en"` → `"en-es"`.
+pub fn reverse(pair: &str) -> String {
+    match pair.split_once('-') {
+        Some((from, to)) => format!("{to}-{from}"),
+        None => pair.to_owned(),
+    }
 }
 
 struct Menu {
@@ -497,7 +528,12 @@ fn paint(menu: &Menu) {
 
         let regular = font(menu.px(14), FW_NORMAL as i32);
         let bold = font(menu.px(15), FW_SEMIBOLD as i32);
+        let small = font(menu.px(12), FW_SEMIBOLD as i32);
         let old_font = SelectObject(dc, regular);
+        let paused_shortcuts = &menu
+            .rows
+            .iter()
+            .any(|r| matches!(r, Row::Header { paused: true }));
 
         for (i, (row, rect)) in menu.rows.iter().zip(menu.row_rects()).enumerate() {
             let text_rect = RECT {
@@ -534,12 +570,22 @@ fn paint(menu: &Menu) {
                     if menu.hover == Some(i) {
                         round_rect(dc, &rect, menu.px(RADIUS), HOVER);
                     }
-                    let label_color = if command.is_some() { TEXT } else { MUTED };
+                    let label_color = match kind {
+                        Kind::Shortcut(_) if *paused_shortcuts => MUTED,
+                        Kind::Shortcut(_) => TEXT,
+                        _ if command.is_some() => TEXT,
+                        _ => MUTED,
+                    };
                     text(dc, label, text_rect, label_color, DT_LEFT);
                     match kind {
                         Kind::Cycle(value) => {
-                            let arrow = if command.is_some() { "  ›" } else { "" };
-                            text(dc, &format!("{value}{arrow}"), text_rect, MUTED, DT_RIGHT);
+                            let color = if command.is_some() { ACCENT } else { MUTED };
+                            text(dc, value, text_rect, color, DT_RIGHT);
+                        }
+                        Kind::Shortcut(keys) => {
+                            SelectObject(dc, small);
+                            keycaps(dc, menu, &text_rect, keys);
+                            SelectObject(dc, regular);
                         }
                         Kind::Toggle(on) => toggle(dc, menu, &text_rect, *on),
                         Kind::Action => {}
@@ -553,10 +599,38 @@ fn paint(menu: &Menu) {
         SelectObject(dc, old_bitmap);
         DeleteObject(regular);
         DeleteObject(bold);
+        DeleteObject(small);
         DeleteObject(bitmap);
         DeleteDC(dc);
         EndPaint(menu.hwnd, &ps);
     }
+}
+
+/// Teclas de un atajo como pequeñas píldoras alineadas a la derecha.
+fn keycaps(dc: HDC, menu: &Menu, area: &RECT, keys: &str) {
+    let (h, gap, pad) = (menu.px(18), menu.px(4), menu.px(6));
+    let mid = (area.top + area.bottom) / 2;
+    let mut right = area.right;
+    for key in keys.split(' ').rev() {
+        let w = text_width(dc, key) + 2 * pad;
+        let cap = RECT {
+            left: right - w,
+            top: mid - h / 2,
+            right,
+            bottom: mid - h / 2 + h,
+        };
+        round_rect(dc, &cap, menu.px(6), DIVIDER);
+        text(dc, key, cap, MUTED, DT_CENTER);
+        right = cap.left - gap;
+    }
+}
+
+fn text_width(dc: HDC, s: &str) -> i32 {
+    let wide: Vec<u16> = s.encode_utf16().collect();
+    let mut size = SIZE { cx: 0, cy: 0 };
+    // SAFETY: `dc` es válido, `wide` vive durante la llamada y `size` es local.
+    unsafe { GetTextExtentPoint32W(dc, wide.as_ptr(), wide.len() as i32, &mut size) };
+    size.cx
 }
 
 /// Interruptor tipo píldora alineado a la derecha.

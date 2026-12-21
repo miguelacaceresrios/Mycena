@@ -24,8 +24,8 @@ Hay dos formas de usarla:
 | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>L</kbd> | Cambia el idioma al que traduces. |
 | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Z</kbd> | Deshace la traducción. |
 
-Haz clic en el hongo de la bandeja, junto al reloj, para elegir idiomas, pausar los
-atajos o hacer que Mycena arranque con Windows.
+Haz clic en el hongo de la bandeja, junto al reloj, para ver los atajos, invertir los
+idiomas con un clic (⇄), pausar los atajos o hacer que Mycena arranque con Windows.
 
 ### Instalación
 

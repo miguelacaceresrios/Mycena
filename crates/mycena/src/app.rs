@@ -163,7 +163,6 @@ pub fn menu_state() -> MenuState {
     MenuState {
         installed: settings::installed_pairs(),
         write_pair: current.write_pair,
-        read_pair: current.read_pair,
         paused: PAUSED.load(Ordering::Relaxed),
         autostart: autostart::is_enabled(),
     }
@@ -177,8 +176,11 @@ pub fn on_menu(hwnd: HWND, command: MenuCommand) {
             settings::update(|s| s.write_pair = pair);
             tray::refresh_tip(hwnd, paused);
         }
-        MenuCommand::ReadPair(pair) => {
-            settings::update(|s| s.read_pair = pair);
+        MenuCommand::SwapLanguages => {
+            settings::update(|s| {
+                let reversed = crate::menu::reverse(&s.write_pair);
+                s.read_pair = std::mem::replace(&mut s.write_pair, reversed);
+            });
             tray::refresh_tip(hwnd, paused);
         }
         MenuCommand::TogglePause => {

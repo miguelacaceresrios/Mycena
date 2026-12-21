@@ -33,7 +33,10 @@ pub enum Response {
     /// el texto traducido.
     Failed(String),
     /// Traducción automática: idioma detectado (`en`, `pt`...) y traducción.
-    Detected { from: String, text: String },
+    Detected {
+        from: String,
+        text: String,
+    },
     /// Traducción automática sin nada que hacer: el texto ya está en el idioma
     /// de destino o es demasiado corto o ambiguo para detectarlo ("ok", "lol").
     Skipped,

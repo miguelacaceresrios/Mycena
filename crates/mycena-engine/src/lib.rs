@@ -192,9 +192,18 @@ mod tests {
 
     #[test]
     fn detecta_frases_de_chat() {
-        assert_eq!(detect("Hola, ¿vienes a la reunión de mañana a las diez?"), Some("es"));
-        assert_eq!(detect("Hey, are you joining the meeting tomorrow at ten?"), Some("en"));
-        assert_eq!(detect("Olá, você vem para a reunião amanhã às dez?"), Some("pt"));
+        assert_eq!(
+            detect("Hola, ¿vienes a la reunión de mañana a las diez?"),
+            Some("es")
+        );
+        assert_eq!(
+            detect("Hey, are you joining the meeting tomorrow at ten?"),
+            Some("en")
+        );
+        assert_eq!(
+            detect("Olá, você vem para a reunião amanhã às dez?"),
+            Some("pt")
+        );
         assert_eq!(detect("gg ez, see you tomorrow?"), Some("en"));
         assert_eq!(detect("jajaja"), Some("es"));
     }

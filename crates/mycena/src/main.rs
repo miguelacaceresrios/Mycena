@@ -115,10 +115,19 @@ fn probe_discord() {
         let start = std::time::Instant::now();
         match reader.read(hwnd) {
             Ok(messages) => {
-                println!("ronda {round}: {} mensajes visibles en {} ms", messages.len(), start.elapsed().as_millis());
+                println!(
+                    "ronda {round}: {} mensajes visibles en {} ms",
+                    messages.len(),
+                    start.elapsed().as_millis()
+                );
                 for m in &messages {
                     let lines = m.text.lines().count();
-                    println!("  id ...{} autor={} car. texto={} car. en {lines} línea(s)", &m.id[m.id.len().saturating_sub(4)..], m.author.chars().count(), m.text.chars().count());
+                    println!(
+                        "  id ...{} autor={} car. texto={} car. en {lines} línea(s)",
+                        &m.id[m.id.len().saturating_sub(4)..],
+                        m.author.chars().count(),
+                        m.text.chars().count()
+                    );
                 }
             }
             Err(err) => println!("ronda {round}: error {err}"),
@@ -129,7 +138,9 @@ fn probe_discord() {
 /// Ventana principal de Discord: clase de Chromium y título terminado en "Discord".
 fn find_discord() -> Option<isize> {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowTextW, IsWindowVisible};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextW, IsWindowVisible,
+    };
     extern "system" fn visit(hwnd: HWND, found: LPARAM) -> i32 {
         let mut buf = [0u16; 256];
         // SAFETY: `buf` es escribible y su largo se pasa; `found` apunta al
