@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 ct2rs = { version = "0.11.5", default-features = false, features = ["ruy", "sentencepiece"] }
+lingua = { version = "1.8", default-features = false, features = ["english", "spanish", "portuguese", "french", "german", "italian", "russian"] }
 mycena-core.workspace = true
 
 [lints]

@@ -11,7 +11,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 use std::{fmt, fs};
 
-use mycena_core::ipc::{Request, Response};
+use mycena_core::ipc::{AUTO_PREFIX, Request, Response};
 use windows_sys::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW};
 
 const ENGINE_EXE: &str = "mycena-engine.exe";
@@ -72,8 +72,39 @@ impl Process {
 
 /// Traduce `text` con el paquete de idioma `pair` (por ejemplo `es-en`).
 pub fn translate(pair: &str, text: &str) -> Result<String, EngineError> {
+    match call(pair.to_owned(), text)? {
+        Response::Translated(text) | Response::Detected { text, .. } => Ok(text),
+        Response::Skipped => Ok(text.to_owned()),
+        Response::MissingModel(pair) => Err(EngineError::MissingModel(pair)),
+        Response::Failed(message) => Err(EngineError::Failed(message)),
+    }
+}
+
+/// Resultado de una traducción automática.
+pub enum Auto {
+    /// Estaba en otro idioma (`from`) y esta es la traducción.
+    Translated { from: String, text: String },
+    /// Ya estaba en el idioma de destino, o es demasiado ambiguo ("ok", "lol").
+    Skipped,
+}
+
+/// Detecta el idioma de `text` y lo traduce a `target` (por ejemplo `es`).
+pub fn translate_auto(target: &str, text: &str) -> Result<Auto, EngineError> {
+    match call(format!("{AUTO_PREFIX}{target}"), text)? {
+        Response::Detected { from, text } => Ok(Auto::Translated { from, text }),
+        Response::Translated(text) => Ok(Auto::Translated {
+            from: String::new(),
+            text,
+        }),
+        Response::Skipped => Ok(Auto::Skipped),
+        Response::MissingModel(pair) => Err(EngineError::MissingModel(pair)),
+        Response::Failed(message) => Err(EngineError::Failed(message)),
+    }
+}
+
+fn call(pair: String, text: &str) -> Result<Response, EngineError> {
     let request = Request {
-        pair: pair.to_owned(),
+        pair,
         text: text.to_owned(),
     };
     let mut slot = ENGINE.lock().unwrap_or_else(PoisonError::into_inner);
@@ -88,9 +119,7 @@ pub fn translate(pair: &str, text: &str) -> Result<String, EngineError> {
             None => slot.insert(Process::spawn()?),
         };
         match process.exchange(&request) {
-            Ok(Response::Translated(text)) => return Ok(text),
-            Ok(Response::MissingModel(pair)) => return Err(EngineError::MissingModel(pair)),
-            Ok(Response::Failed(message)) => return Err(EngineError::Failed(message)),
+            Ok(response) => return Ok(response),
             Err(err) => {
                 if let Some(dead) = slot.take() {
                     dead.stop();

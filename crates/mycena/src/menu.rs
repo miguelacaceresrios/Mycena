@@ -61,13 +61,13 @@ pub enum MenuCommand {
 const fn rgb(r: u8, g: u8, b: u8) -> u32 {
     r as u32 | (g as u32) << 8 | (b as u32) << 16
 }
-const BG: u32 = rgb(0x17, 0x12, 0x0D);
-const HOVER: u32 = rgb(0x2A, 0x20, 0x17);
-const DIVIDER: u32 = rgb(0x33, 0x28, 0x1C);
-const TEXT: u32 = rgb(0xFF, 0xF3, 0xE4);
-const MUTED: u32 = rgb(0xB8, 0xA4, 0x8C);
-const ACCENT: u32 = rgb(0xFF, 0xB2, 0x5A);
-const TOGGLE_OFF: u32 = rgb(0x4A, 0x3A, 0x2A);
+const BG: u32 = rgb(0xF6, 0xEF, 0xE4);
+const HOVER: u32 = rgb(0xEC, 0xE0, 0xCE);
+const DIVIDER: u32 = rgb(0xE3, 0xD6, 0xC3);
+const TEXT: u32 = rgb(0x3B, 0x2F, 0x25);
+const MUTED: u32 = rgb(0x8C, 0x7A, 0x66);
+const ACCENT: u32 = rgb(0xB0, 0x78, 0x3E);
+const TOGGLE_OFF: u32 = rgb(0xD3, 0xC4, 0xAF);
 
 /// `WM_MOUSELEAVE` (winuser.h). windows-sys lo ubica en `Win32_UI_Controls`;
 /// se define aquí para no sumar esa feature por una constante.

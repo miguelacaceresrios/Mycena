@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 log.workspace = true
 mycena-core.workspace = true
+windows = { version = "0.101", features = ["Win32_UI_Accessibility", "Win32_System_Com", "Win32_Foundation", "Win32_System_Variant", "Win32_System_Ole"] }
 
 [dependencies.windows-sys]
 workspace = true

@@ -20,7 +20,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use std::{env, thread};
 
-use mycena_core::ipc::{Request, Response};
+use mycena_core::ipc::{AUTO_PREFIX, Request, Response};
 use mycena_core::lang;
 use mycena_engine::Engine;
 
@@ -35,10 +35,12 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("--serve") => serve(),
-        Some(pair) if lang::is_valid_pair(pair) => cli(pair, &args[1..]),
+        Some(pair) if lang::is_valid_pair(pair) || pair.starts_with(AUTO_PREFIX) => {
+            cli(pair, &args[1..])
+        }
         _ => {
             eprintln!("uso: mycena-engine --serve");
-            eprintln!("     mycena-engine <par> \"frase\" ...   (ejemplo: es-en)");
+            eprintln!("     mycena-engine <par> \"frase\" ...   (ejemplo: es-en, o auto-es)");
             ExitCode::from(2)
         }
     }
@@ -82,7 +84,10 @@ fn serve() -> ExitCode {
             }
         };
         *idle() = None;
-        let response = engine.translate(&request.pair, &request.text);
+        let response = match request.pair.strip_prefix(AUTO_PREFIX) {
+            Some(target) => engine.translate_auto(target, &request.text),
+            None => engine.translate(&request.pair, &request.text),
+        };
         if let Err(err) = response.write_to(&mut output) {
             eprintln!("no se pudo responder: {err}");
             return ExitCode::FAILURE;
@@ -99,10 +104,17 @@ fn cli(pair: &str, sentences: &[String]) -> ExitCode {
     };
     for sentence in sentences {
         let start = Instant::now();
-        let response = engine.translate(pair, sentence);
+        let response = match pair.strip_prefix(AUTO_PREFIX) {
+            Some(target) => engine.translate_auto(target, sentence),
+            None => engine.translate(pair, sentence),
+        };
         let ms = start.elapsed().as_millis();
         match response {
             Response::Translated(text) => println!("{sentence}\n  → {text}  ({ms} ms)"),
+            Response::Detected { from, text } => {
+                println!("{sentence}\n  → [{from}] {text}  ({ms} ms)");
+            }
+            Response::Skipped => println!("{sentence}\n  → (sin traducir: mismo idioma o ambiguo)"),
             Response::MissingModel(pair) => {
                 eprintln!(
                     "falta el modelo {pair} en {}",

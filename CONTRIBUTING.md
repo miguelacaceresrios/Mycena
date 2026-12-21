@@ -104,7 +104,8 @@ de la nube se guardan cifradas con DPAPI.
 
 ## Assets
 
-- Ícono: `assets/icon/draw-icon.ps1` dibuja `mycena.png` y `make-ico.ps1` genera `mycena.ico`.
+- Ícono: `assets/icon/draw-icon.ps1` dibuja `mycena.png` (sombrero visto desde abajo, laminillas en tonos crema) y `make-ico.ps1` genera `mycena.ico`.
+- Menú de la bandeja: paleta crema en las constantes de color de `crates/mycena/src/menu.rs`.
 - Banner del README: `assets/banner/make-banner.ps1` regenera `mycena-banner.png`.
 
 ## Verificar una descarga
@@ -119,7 +120,7 @@ Get-FileHash .\Mycena-<versión>-windows-x64.zip
 
 | Métrica | Valor |
 | --- | --- |
-| Tamaño de `mycena.exe` | por medir |
+| Tamaño de `mycena.exe` | ~412 KB |
 | RAM en reposo | por medir |
 | RAM traduciendo | por medir |
 | Latencia por frase | por medir |
@@ -133,7 +134,8 @@ Get-FileHash .\Mycena-<versión>-windows-x64.zip
 - [ ] Descarga de paquetes de idiomas desde la app
 - [ ] Overlay nativo
 - [ ] Enmascarado para Discord y diccionario propio
-- [ ] Detección de idioma, pivote por inglés y respaldos
+- [x] Detección de idioma y pivote por inglés en el motor
+- [ ] Panel lateral junto a Discord (en curso: lector de mensajes por UI Automation)
 - [ ] Responder en el idioma del último mensaje
 - [ ] Perfiles por app, deshacer e historial
 - [ ] Motores en la nube opcionales (DeepL, Claude)

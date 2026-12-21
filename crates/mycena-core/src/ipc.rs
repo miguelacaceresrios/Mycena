@@ -4,8 +4,10 @@
 //! solo `mycena.exe` puede hablar, sin nombre que otro programa pueda ocupar.
 //!
 //! Formato (todo little-endian):
-//! - Petición:  `campo(par) campo(texto)`
-//! - Respuesta: `tag:u8 campo(texto)`
+//! - Petición:  `campo(par) campo(texto)`; el par puede ser `auto-<destino>`
+//!   para que el motor detecte el idioma de origen.
+//! - Respuesta: `tag:u8 campo(texto)` (y `campo(origen)` antes del texto en
+//!   las traducciones automáticas)
 //!
 //! donde `campo` es `largo:u32` seguido de esos bytes en UTF-8.
 
@@ -30,7 +32,15 @@ pub enum Response {
     /// Error del motor; el mensaje es para el log y el usuario, nunca incluye
     /// el texto traducido.
     Failed(String),
+    /// Traducción automática: idioma detectado (`en`, `pt`...) y traducción.
+    Detected { from: String, text: String },
+    /// Traducción automática sin nada que hacer: el texto ya está en el idioma
+    /// de destino o es demasiado corto o ambiguo para detectarlo ("ok", "lol").
+    Skipped,
 }
+
+/// Prefijo de los pares automáticos: `auto-es` = "detecta y traduce a español".
+pub const AUTO_PREFIX: &str = "auto-";
 
 impl Request {
     pub fn write_to(&self, w: &mut impl Write) -> io::Result<()> {
@@ -53,14 +63,24 @@ impl Response {
     const TRANSLATED: u8 = 0;
     const MISSING_MODEL: u8 = 1;
     const FAILED: u8 = 2;
+    const DETECTED: u8 = 3;
+    const SKIPPED: u8 = 4;
 
     pub fn write_to(&self, w: &mut impl Write) -> io::Result<()> {
         let (tag, field) = match self {
-            Response::Translated(text) => (Self::TRANSLATED, text),
-            Response::MissingModel(pair) => (Self::MISSING_MODEL, pair),
-            Response::Failed(message) => (Self::FAILED, message),
+            Response::Translated(text) => (Self::TRANSLATED, text.as_str()),
+            Response::MissingModel(pair) => (Self::MISSING_MODEL, pair.as_str()),
+            Response::Failed(message) => (Self::FAILED, message.as_str()),
+            Response::Detected { from, text } => {
+                w.write_all(&[Self::DETECTED])?;
+                write_field(w, from)?;
+                (Self::DETECTED, text.as_str())
+            }
+            Response::Skipped => (Self::SKIPPED, ""),
         };
-        w.write_all(&[tag])?;
+        if tag != Self::DETECTED {
+            w.write_all(&[tag])?;
+        }
         write_field(w, field)?;
         w.flush()
     }
@@ -68,11 +88,17 @@ impl Response {
     pub fn read_from(r: &mut impl Read) -> io::Result<Self> {
         let mut tag = [0u8; 1];
         r.read_exact(&mut tag)?;
+        if tag[0] == Self::DETECTED {
+            let from = read_field(r)?;
+            let text = read_field(r)?;
+            return Ok(Response::Detected { from, text });
+        }
         let field = read_field(r)?;
         match tag[0] {
             Self::TRANSLATED => Ok(Response::Translated(field)),
             Self::MISSING_MODEL => Ok(Response::MissingModel(field)),
             Self::FAILED => Ok(Response::Failed(field)),
+            Self::SKIPPED => Ok(Response::Skipped),
             other => Err(invalid(format!("tipo de respuesta desconocido: {other}"))),
         }
     }
@@ -148,6 +174,11 @@ mod tests {
             Response::MissingModel("en-ru".into()),
             Response::Failed("sin memoria".into()),
             Response::Translated(String::new()),
+            Response::Detected {
+                from: "en".into(),
+                text: "Hola".into(),
+            },
+            Response::Skipped,
         ] {
             let mut buf = Vec::new();
             response.write_to(&mut buf).unwrap();
