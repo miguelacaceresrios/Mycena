@@ -43,6 +43,7 @@ pub struct MenuState {
     pub write_pair: String,
     pub paused: bool,
     pub autostart: bool,
+    pub live_panel: bool,
 }
 
 #[derive(Clone)]
@@ -52,6 +53,7 @@ pub enum MenuCommand {
     /// que se escribía.
     SwapLanguages,
     TogglePause,
+    ToggleLivePanel,
     ToggleAutostart,
     OpenModels,
     OpenLog,
@@ -59,15 +61,15 @@ pub enum MenuCommand {
 }
 
 // Paleta (la del ícono). COLORREF es 0x00BBGGRR.
-const fn rgb(r: u8, g: u8, b: u8) -> u32 {
+pub(crate) const fn rgb(r: u8, g: u8, b: u8) -> u32 {
     r as u32 | (g as u32) << 8 | (b as u32) << 16
 }
-const BG: u32 = rgb(0xF6, 0xEF, 0xE4);
-const HOVER: u32 = rgb(0xEC, 0xE0, 0xCE);
-const DIVIDER: u32 = rgb(0xE3, 0xD6, 0xC3);
-const TEXT: u32 = rgb(0x3B, 0x2F, 0x25);
-const MUTED: u32 = rgb(0x8C, 0x7A, 0x66);
-const ACCENT: u32 = rgb(0xB0, 0x78, 0x3E);
+pub(crate) const BG: u32 = rgb(0xF6, 0xEF, 0xE4);
+pub(crate) const HOVER: u32 = rgb(0xEC, 0xE0, 0xCE);
+pub(crate) const DIVIDER: u32 = rgb(0xE3, 0xD6, 0xC3);
+pub(crate) const TEXT: u32 = rgb(0x3B, 0x2F, 0x25);
+pub(crate) const MUTED: u32 = rgb(0x8C, 0x7A, 0x66);
+pub(crate) const ACCENT: u32 = rgb(0xB0, 0x78, 0x3E);
 const TOGGLE_OFF: u32 = rgb(0xD3, 0xC4, 0xAF);
 
 /// `WM_MOUSELEAVE` (winuser.h). windows-sys lo ubica en `Win32_UI_Controls`;
@@ -162,6 +164,11 @@ fn rows(state: &MenuState) -> Vec<Row> {
     vec![
         Row::Header {
             paused: state.paused,
+        },
+        Row::Item {
+            label: "Panel junto a Discord",
+            kind: Kind::Toggle(state.live_panel),
+            command: Some(MenuCommand::ToggleLivePanel),
         },
         Row::Item {
             label: "Idiomas",
@@ -625,7 +632,7 @@ fn keycaps(dc: HDC, menu: &Menu, area: &RECT, keys: &str) {
     }
 }
 
-fn text_width(dc: HDC, s: &str) -> i32 {
+pub(crate) fn text_width(dc: HDC, s: &str) -> i32 {
     let wide: Vec<u16> = s.encode_utf16().collect();
     let mut size = SIZE { cx: 0, cy: 0 };
     // SAFETY: `dc` es válido, `wide` vive durante la llamada y `size` es local.
@@ -670,7 +677,7 @@ fn toggle(dc: HDC, menu: &Menu, area: &RECT, on: bool) {
     }
 }
 
-fn fill(dc: HDC, rect: &RECT, color: u32) {
+pub(crate) fn fill(dc: HDC, rect: &RECT, color: u32) {
     // SAFETY: `dc` es válido; el pincel se crea, se usa y se borra aquí.
     unsafe {
         let brush = CreateSolidBrush(color);
@@ -679,7 +686,7 @@ fn fill(dc: HDC, rect: &RECT, color: u32) {
     }
 }
 
-fn round_rect(dc: HDC, rect: &RECT, radius: i32, color: u32) {
+pub(crate) fn round_rect(dc: HDC, rect: &RECT, radius: i32, color: u32) {
     // SAFETY: `dc` es válido; el pincel se crea, se usa y se borra aquí, y el
     // lápiz nulo es un objeto de stock que no se borra.
     unsafe {
@@ -702,7 +709,7 @@ fn round_rect(dc: HDC, rect: &RECT, radius: i32, color: u32) {
     }
 }
 
-fn text(dc: HDC, s: &str, mut rect: RECT, color: u32, align: u32) {
+pub(crate) fn text(dc: HDC, s: &str, mut rect: RECT, color: u32, align: u32) {
     let wide: Vec<u16> = s.encode_utf16().collect();
     // SAFETY: `dc` es válido y `wide` vive durante la llamada; se pasa su largo
     // exacto, así que no necesita NUL.
@@ -718,7 +725,7 @@ fn text(dc: HDC, s: &str, mut rect: RECT, color: u32, align: u32) {
     }
 }
 
-fn font(px: i32, weight: i32) -> HFONT {
+pub(crate) fn font(px: i32, weight: i32) -> HFONT {
     let face = wstr::to_wide("Segoe UI");
     // SAFETY: `face` es UTF-16 con NUL; el resto son constantes. El llamador
     // borra la fuente con DeleteObject.

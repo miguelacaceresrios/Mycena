@@ -13,10 +13,14 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
+use std::{mem, ptr};
+
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowTextW, IsIconic, PostMessageW, WM_APP,
+    GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowTextW, IsIconic, PostMessageW,
+    WM_APP,
 };
 
 use crate::discord::{Message, Reader};
@@ -46,7 +50,8 @@ pub struct Entry {
 #[derive(Clone, Default, PartialEq)]
 pub struct Snapshot {
     /// Ventana de Discord y su posición, si está al frente (o lo está el panel).
-    pub discord: Option<(isize, RECT)>,
+    /// El rectángulo va como `[left, top, right, bottom]`.
+    pub discord: Option<(isize, [i32; 4])>,
     /// Traducciones de los mensajes visibles en otro idioma, de arriba abajo.
     pub entries: Vec<Entry>,
     /// Aviso para el pie del panel (paquete faltante, error del motor...).
@@ -54,14 +59,6 @@ pub struct Snapshot {
     /// Ya se leyó Discord al menos una vez desde que se activó.
     pub ready: bool,
 }
-
-impl PartialEq for RectEq {
-    fn eq(&self, other: &Self) -> bool {
-        let (a, b) = (&self.0, &other.0);
-        (a.left, a.top, a.right, a.bottom) == (b.left, b.top, b.right, b.bottom)
-    }
-}
-struct RectEq(RECT);
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static PANEL: AtomicIsize = AtomicIsize::new(0);
@@ -122,7 +119,10 @@ fn publish(snapshot: Snapshot) {
 fn worker() {
     // SAFETY: inicializa COM (multihilo) en este hilo, que vive lo que el proceso.
     let _ = unsafe {
-        windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED)
+        windows::Win32::System::Com::CoInitializeEx(
+            None,
+            windows::Win32::System::Com::COINIT_MULTITHREADED,
+        )
     };
     let reader = match Reader::new() {
         Ok(reader) => reader,
@@ -142,7 +142,11 @@ fn worker() {
     loop {
         if !is_enabled() {
             let guard = WAKE.0.lock().unwrap_or_else(PoisonError::into_inner);
-            drop(WAKE.1.wait_while(guard, |()| !is_enabled()).unwrap_or_else(PoisonError::into_inner));
+            drop(
+                WAKE.1
+                    .wait_while(guard, |()| !is_enabled())
+                    .unwrap_or_else(PoisonError::into_inner),
+            );
             last_read = None;
             continue;
         }
@@ -150,7 +154,11 @@ fn worker() {
         let Some(discord) = active_discord(&mut last_discord) else {
             publish(Snapshot::default());
             let guard = WAKE.0.lock().unwrap_or_else(PoisonError::into_inner);
-            drop(WAKE.1.wait_timeout(guard, TICK).unwrap_or_else(PoisonError::into_inner));
+            drop(
+                WAKE.1
+                    .wait_timeout(guard, TICK)
+                    .unwrap_or_else(PoisonError::into_inner),
+            );
             continue;
         };
         let rect = window_rect(discord);
@@ -199,7 +207,11 @@ fn worker() {
         publish(build(discord, rect, &messages, &cache, &notice));
 
         let guard = WAKE.0.lock().unwrap_or_else(PoisonError::into_inner);
-        drop(WAKE.1.wait_timeout(guard, TICK).unwrap_or_else(PoisonError::into_inner));
+        drop(
+            WAKE.1
+                .wait_timeout(guard, TICK)
+                .unwrap_or_else(PoisonError::into_inner),
+        );
     }
 }
 
@@ -222,7 +234,7 @@ fn build(
         })
         .collect();
     Snapshot {
-        discord: Some((discord, rect)),
+        discord: Some((discord, [rect.left, rect.top, rect.right, rect.bottom])),
         entries,
         notice: notice.clone(),
         ready: true,
@@ -245,7 +257,8 @@ fn active_discord(last: &mut isize) -> Option<isize> {
             return None;
         }
         if foreground == PANEL.load(Ordering::SeqCst) {
-            return (*last != 0 && IsIconic(*last as HWND) == 0 && is_discord(*last)).then_some(*last);
+            return (*last != 0 && IsIconic(*last as HWND) == 0 && is_discord(*last))
+                .then_some(*last);
         }
         if is_discord(foreground) && IsIconic(foreground as HWND) == 0 {
             *last = foreground;
@@ -278,7 +291,20 @@ fn window_rect(hwnd: isize) -> RECT {
         right: 0,
         bottom: 0,
     };
-    // SAFETY: `rect` es escribible; si la ventana no existe, queda en cero.
-    unsafe { GetWindowRect(hwnd as HWND, &mut rect) };
+    // El borde visible (sin el margen invisible de redimensionar que suma
+    // GetWindowRect en Windows 10/11); si DWM no responde, el de siempre.
+    // SAFETY: `rect` es escribible y del tamaño indicado; si la ventana no
+    // existe, las llamadas fallan sin efectos.
+    unsafe {
+        let ok = DwmGetWindowAttribute(
+            hwnd as HWND,
+            DWMWA_EXTENDED_FRAME_BOUNDS as u32,
+            ptr::from_mut(&mut rect).cast(),
+            mem::size_of::<RECT>() as u32,
+        );
+        if ok != 0 {
+            GetWindowRect(hwnd as HWND, &mut rect);
+        }
+    }
     rect
 }

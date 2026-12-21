@@ -10,12 +10,23 @@ Hay dos formas de usarla:
 | | 💻 **App para PC** | 📱 **Bot de Discord** |
 | --- | --- | --- |
 | Dónde | Windows 10 y 11 | Discord en móvil, PC y web |
-| Cómo | Atajos de teclado en cualquier app | Comandos y reacciones en el servidor |
+| Cómo | Panel automático junto a Discord y atajos en cualquier app | Comandos y reacciones en el servidor |
 | Privacidad | Traduce en tu PC, sin internet | Traduce en el servidor de tu equipo |
 
 ## 💻 App para PC
 
+### Panel junto a Discord
+
+Abre Discord y Mycena aparece sola a su derecha, sin pulsar nada:
+
+- Los mensajes en otro idioma salen traducidos en el panel, con su autor.
+- Escribe tu respuesta en la caja de abajo y pulsa <kbd>Enter</kbd>: se traduce al
+  idioma de la otra persona y se pega en Discord. Tú decides cuándo enviarla.
+- Al cambiar a otra app el panel se esconde. Ciérralo con ✕ o desde el menú.
+
 ### Atajos
+
+Para cualquier otra app (WhatsApp Web, Telegram, juegos):
 
 | Atajo | Qué hace |
 | --- | --- |
@@ -49,6 +60,8 @@ Lo instala una vez el administrador del servidor: ver [bot/README.md](bot/README
 ## 🔒 Privacidad
 
 - La app de PC traduce sin internet: tus mensajes no salen de tu computadora.
+- El panel lee los mensajes visibles de Discord con la accesibilidad de Windows,
+  solo mientras Discord está al frente, y no guarda nada en disco.
 - El bot traduce en un servidor que controla tu equipo, sin enviar el texto a
   servicios de traducción externos.
 - Ninguno de los dos guarda lo que traduces.

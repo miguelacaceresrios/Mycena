@@ -103,6 +103,9 @@ pub fn run() -> io::Result<()> {
         tray::notify(hwnd, Notice::Warning, "Atajos no disponibles", &text);
     }
 
+    crate::panel::create(hwnd);
+    crate::live::set_enabled(settings::get().live_panel);
+
     log::info!("Listo");
     message_loop();
     Ok(())
@@ -157,6 +160,24 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
     }
 }
 
+/// Enciende o apaga el panel junto a Discord y lo recuerda.
+pub fn set_live_panel(hwnd: HWND, on: bool) {
+    settings::update(|s| s.live_panel = on);
+    crate::live::set_enabled(on);
+    if !on {
+        tray::notify(
+            hwnd,
+            Notice::Info,
+            "Panel cerrado",
+            "Puedes volver a abrirlo desde el menú de Mycena, junto al reloj.",
+        );
+    }
+    log::info!(
+        "Panel junto a Discord: {}",
+        if on { "activo" } else { "apagado" }
+    );
+}
+
 /// Estado actual para dibujar el menú.
 pub fn menu_state() -> MenuState {
     let current = settings::get();
@@ -165,6 +186,7 @@ pub fn menu_state() -> MenuState {
         write_pair: current.write_pair,
         paused: PAUSED.load(Ordering::Relaxed),
         autostart: autostart::is_enabled(),
+        live_panel: current.live_panel,
     }
 }
 
@@ -182,6 +204,9 @@ pub fn on_menu(hwnd: HWND, command: MenuCommand) {
                 s.read_pair = std::mem::replace(&mut s.write_pair, reversed);
             });
             tray::refresh_tip(hwnd, paused);
+        }
+        MenuCommand::ToggleLivePanel => {
+            set_live_panel(hwnd, !settings::get().live_panel);
         }
         MenuCommand::TogglePause => {
             let paused = !paused;

@@ -163,9 +163,11 @@ impl Handler {
         .await;
 
         match result {
-            Ok(Response::Translated(text)) => {
+            Ok(Response::Translated(text) | Response::Detected { text, .. }) => {
                 format!("**{label}**\n{}", truncate(&text, MAX_REPLY))
             }
+            // `translate` con un par explícito nunca omite, pero por si acaso.
+            Ok(Response::Skipped) => "Ese texto ya está en ese idioma.".into(),
             Ok(Response::MissingModel(pair)) => {
                 format!("Falta el paquete de idioma {}.", pair_label(&pair))
             }

@@ -13,6 +13,8 @@ pub struct Settings {
     pub write_pair: String,
     /// Par para el modo leer (Ctrl+Alt+R).
     pub read_pair: String,
+    /// Panel lateral junto a Discord con traducción automática.
+    pub live_panel: bool,
 }
 
 impl Default for Settings {
@@ -20,6 +22,7 @@ impl Default for Settings {
         Self {
             write_pair: "es-en".into(),
             read_pair: "en-es".into(),
+            live_panel: true,
         }
     }
 }
@@ -36,12 +39,15 @@ impl Settings {
                 continue;
             };
             let value = value.trim().trim_matches('"');
-            if !lang::is_valid_pair(value) {
-                continue;
-            }
+            let pair = lang::is_valid_pair(value).then(|| value.to_owned());
             match key.trim() {
-                "write_pair" => settings.write_pair = value.to_owned(),
-                "read_pair" => settings.read_pair = value.to_owned(),
+                "write_pair" => settings.write_pair = pair.unwrap_or(settings.write_pair),
+                "read_pair" => settings.read_pair = pair.unwrap_or(settings.read_pair),
+                "live_panel" => match value {
+                    "true" => settings.live_panel = true,
+                    "false" => settings.live_panel = false,
+                    _ => {}
+                },
                 _ => {}
             }
         }
@@ -53,8 +59,10 @@ impl Settings {
             "# Configuración de Mycena. Se puede cambiar desde el menú de la bandeja.\n\
              # Pares de idiomas: origen-destino, por ejemplo \"es-en\" = español a inglés.\n\
              write_pair = \"{}\"\n\
-             read_pair = \"{}\"\n",
-            self.write_pair, self.read_pair
+             read_pair = \"{}\"\n\
+             # Panel lateral junto a Discord (true/false).\n\
+             live_panel = {}\n",
+            self.write_pair, self.read_pair, self.live_panel
         )
     }
 }
@@ -68,6 +76,7 @@ mod tests {
         let settings = Settings {
             write_pair: "es-fr".into(),
             read_pair: "fr-es".into(),
+            live_panel: false,
         };
         assert_eq!(Settings::parse(&settings.to_toml()), settings);
     }

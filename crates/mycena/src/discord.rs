@@ -174,14 +174,18 @@ fn walk(element: &IUIAutomationElement, parts: &mut Parts, zone: Zone) {
     let Ok(children) = (unsafe { element.GetCachedChildren() }) else {
         return; // sin hijos
     };
+    // SAFETY: lectura de la caché COM de un elemento vivo obtenido arriba.
     let len = unsafe { children.Length() }.unwrap_or(0);
     for i in 0..len {
+        // SAFETY: lectura de la caché COM de un elemento vivo obtenido arriba.
         let Ok(child) = (unsafe { children.GetElement(i) }) else {
             continue;
         };
+        // SAFETY: lectura de la caché COM de un elemento vivo obtenido arriba.
         let id = unsafe { child.CachedAutomationId() }
             .map(|s| string(&s))
             .unwrap_or_default();
+        // SAFETY: lectura de la caché COM de un elemento vivo obtenido arriba.
         let class = unsafe { child.CachedClassName() }
             .map(|s| string(&s))
             .unwrap_or_default();
@@ -199,10 +203,12 @@ fn walk(element: &IUIAutomationElement, parts: &mut Parts, zone: Zone) {
             continue;
         }
 
+        // SAFETY: lectura de la caché COM de un elemento vivo obtenido arriba.
         let kind = unsafe { child.CachedControlType() }.unwrap_or_default();
         let is_textual = kind == UIA_TextControlTypeId
             || kind == UIA_ButtonControlTypeId
             || kind == UIA_HyperlinkControlTypeId;
+        // SAFETY: lectura de la caché COM de un elemento vivo obtenido arriba.
         let name = unsafe { child.CachedName() }
             .map(|s| string(&s))
             .unwrap_or_default();
@@ -218,6 +224,7 @@ fn walk(element: &IUIAutomationElement, parts: &mut Parts, zone: Zone) {
             // Un trozo de texto, una mención o un enlace: se toma su nombre
             // completo y no se baja más (sus hijos repetirían el texto).
             Zone::Content if is_textual && !name.is_empty() => {
+                // SAFETY: lectura de la caché COM de un elemento vivo obtenido arriba.
                 let rect = unsafe { child.CachedBoundingRectangle() }.unwrap_or(RECT::default());
                 if parts.last_bottom.is_some_and(|bottom| rect.top >= bottom) {
                     parts.text.push('\n');

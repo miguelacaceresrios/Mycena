@@ -12,11 +12,13 @@ use std::{fmt, io, thread};
 
 use mycena_core::lang::pair_label;
 use windows_sys::Win32::Foundation::HWND;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_A, VK_C, VK_RIGHT, VK_V};
-use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, PostMessageW, WM_CLOSE};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_A, VK_C, VK_RETURN, VK_RIGHT, VK_V};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, PostMessageW, SetForegroundWindow, WM_CLOSE,
+};
 
 use crate::clipboard::{self, Clipboard, Snapshot};
-use crate::engine::{self, EngineError};
+use crate::engine::{self, Auto, EngineError};
 use crate::hotkeys::Hotkey;
 use crate::input;
 use crate::settings;
@@ -124,6 +126,77 @@ pub fn request_exit(window: Window) {
     } else {
         window.close();
     }
+}
+
+/// Respuesta desde el panel: traduce `text` a `target` (por ejemplo `en`),
+/// trae Discord al frente y lo pega en su campo de mensaje, sin enviarlo.
+/// Al terminar avisa a `done` con `done_msg` (`wParam` = 1 si salió bien).
+pub fn reply(
+    window: Window,
+    discord: Window,
+    target: String,
+    text: String,
+    done: Window,
+    done_msg: u32,
+) {
+    if EXIT_PENDING.load(Ordering::SeqCst) || BUSY.swap(true, Ordering::SeqCst) {
+        log::debug!("Respuesta ignorada: hay otra acción en curso");
+        // SAFETY: solo encola un mensaje.
+        unsafe { PostMessageW(done.hwnd(), done_msg, 0, 0) };
+        return;
+    }
+    let spawned = thread::Builder::new()
+        .name("mycena-respuesta".into())
+        .spawn(move || {
+            let _busy = BusyGuard(window);
+            let result = send_reply(window, discord, &target, &text);
+            if let Err(failure) = &result {
+                log::warn!("Respuesta: {failure}");
+                tray::notify(
+                    window.hwnd(),
+                    Notice::Warning,
+                    "Mycena",
+                    &failure.to_string(),
+                );
+            }
+            // SAFETY: solo encola un mensaje; si el panel ya no existe, falla sin efectos.
+            unsafe { PostMessageW(done.hwnd(), done_msg, usize::from(result.is_ok()), 0) };
+        });
+    if let Err(err) = spawned {
+        BUSY.store(false, Ordering::SeqCst);
+        log::error!("No se pudo crear el hilo de la respuesta: {err}");
+    }
+}
+
+fn send_reply(window: Window, discord: Window, target: &str, text: &str) -> Result<(), Failure> {
+    let start = Instant::now();
+    let translated = match engine::translate_auto(target, text)? {
+        Auto::Translated { text, .. } => text,
+        // Ya estaba en ese idioma (o es "ok", "jaja"): va tal cual.
+        Auto::Skipped => text.to_owned(),
+    };
+    let ms = start.elapsed().as_millis();
+    // Enter se pulsó en el panel: si sigue apretado al llegar a Discord, lo enviaría.
+    if !input::wait_keys_released(VK_RETURN, KEY_RELEASE_TIMEOUT) {
+        return Err(Failure::KeysHeld);
+    }
+    // SAFETY: el panel (de este proceso) está al frente, así que Windows nos
+    // deja pasarle el foco a Discord. Si la ventana ya no existe, falla.
+    unsafe { SetForegroundWindow(discord.hwnd()) };
+    if !input::wait_until(Duration::from_millis(500), || {
+        foreground() == discord.hwnd() as usize
+    }) {
+        return Err(Failure::DiscordAway);
+    }
+    // Discord devuelve el foco a su campo de mensaje al activarse.
+    thread::sleep(Duration::from_millis(120));
+    if input::foreground_is_elevated() {
+        return Err(Failure::Elevated);
+    }
+    let saved = save(window)?;
+    paste(window, &translated, &saved.snapshot)?;
+    log::info!("Respuesta: {} caracteres en {ms} ms", text.chars().count());
+    Ok(())
 }
 
 struct BusyGuard(Window);
@@ -326,6 +399,7 @@ enum Failure {
     TooLong(usize),
     NothingToUndo,
     OtherWindow,
+    DiscordAway,
     Input,
     Clipboard(io::Error),
     Engine(EngineError),
@@ -372,6 +446,7 @@ impl fmt::Display for Failure {
             Failure::OtherWindow => {
                 write!(f, "Deshacer solo funciona en la ventana donde tradujiste.")
             }
+            Failure::DiscordAway => write!(f, "No pude volver a Discord para pegar la respuesta."),
             Failure::Input => write!(f, "Windows bloqueó las teclas simuladas."),
             Failure::Clipboard(err) => write!(f, "No se pudo usar el portapapeles: {err}"),
             Failure::Engine(err) => err.fmt(f),

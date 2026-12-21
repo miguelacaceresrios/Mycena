@@ -84,6 +84,14 @@ El workspace tiene cuatro crates:
   [bot/README.md](bot/README.md)). Es el único crate con async (tokio + serenity):
   corre en un servidor y no afecta a la app de bandeja.
 
+El panel junto a Discord (`panel.rs`) se alimenta de `live.rs`: un hilo que, solo
+con Discord al frente, lee los mensajes visibles con UI Automation (`discord.rs`,
+crate `windows` para COM; hace falta `RawViewCondition`, la vista de control
+esconde el contenido), detecta el idioma y traduce con el motor (`auto-<destino>`,
+con pivote por inglés). Responder pega en Discord con el portapapeles, igual que
+los atajos, y nunca envía. `mycena.exe --probe-discord` imprime un resumen sin
+contenido para depurar el lector.
+
 Los atajos usan `RegisterHotKey`: no hay hooks de teclado. Las API keys opcionales
 de la nube se guardan cifradas con DPAPI.
 
@@ -120,8 +128,8 @@ Get-FileHash .\Mycena-<versión>-windows-x64.zip
 
 | Métrica | Valor |
 | --- | --- |
-| Tamaño de `mycena.exe` | ~412 KB |
-| RAM en reposo | por medir |
+| Tamaño de `mycena.exe` | ~445 KB |
+| RAM en reposo | ~3,6 MB privada (20 MB de working set con UI Automation cargada) |
 | RAM traduciendo | por medir |
 | Latencia por frase | por medir |
 
@@ -135,7 +143,7 @@ Get-FileHash .\Mycena-<versión>-windows-x64.zip
 - [ ] Overlay nativo
 - [ ] Enmascarado para Discord y diccionario propio
 - [x] Detección de idioma y pivote por inglés en el motor
-- [ ] Panel lateral junto a Discord (en curso: lector de mensajes por UI Automation)
+- [x] Panel lateral junto a Discord: traducción automática y respuesta con Enter
 - [ ] Responder en el idioma del último mensaje
 - [ ] Perfiles por app, deshacer e historial
 - [ ] Motores en la nube opcionales (DeepL, Claude)
